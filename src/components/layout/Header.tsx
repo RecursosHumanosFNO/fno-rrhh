@@ -1,5 +1,6 @@
 'use client'
 
+import { esAdmin } from '@/lib/permisos'
 import { useEscape } from '@/lib/useEscape'
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
@@ -45,7 +46,7 @@ export default function Header({ onMenuToggle }: HeaderProps) {
     setShowSearch(false); setQuery(''); setShowNotifs(false); setShowDropdown(false)
   })
 
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = esAdmin(user?.role)
 
   // Admin: ve las globales, las soloAdmin y las dirigidas a sí mismo, pero NO las
   // dirigidas puntualmente a otro empleado (ej. una notif de cumpleaños se inserta

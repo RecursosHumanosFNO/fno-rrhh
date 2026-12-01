@@ -1,5 +1,6 @@
 'use client'
 
+import { puedePublicar } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useEscape } from '@/lib/useEscape'
 import { useState, useRef, useEffect } from 'react'
@@ -85,7 +86,7 @@ export default function ComunicacionesPage() {
   const { novedades, eventos, empleados, addNovedad, updateNovedad, deleteNovedad, addEvento, addNotification, forceSync } = useData()
   const { avisar, confirmar } = useDialogos()
   useEffect(() => { forceSync() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  const isAdmin = user?.role === 'admin' || user?.role === 'comunicaciones'
+  const publica = puedePublicar(user?.role)
 
   const [catFilter, setCatFilter] = useState<NovedadCategoria | ''>('')
   const [selectedNovedad, setSelectedNovedad] = useState<string | null>(null)
@@ -186,7 +187,7 @@ export default function ComunicacionesPage() {
     // Programada: la ve sólo quien publica, para poder revisarla antes. Del lado
     // de la base la regla es la misma (ver la migración de publicación
     // programada); esto es para que la pantalla acompañe, no la barrera.
-    if (isAdmin) return true
+    if (publica) return true
     if (estaProgramada(n)) return false
     const dest = n.destinatarios ?? []
     return dest.length === 0 || (user?.empleadoId ? dest.includes(user.empleadoId) : false)
@@ -361,7 +362,7 @@ export default function ComunicacionesPage() {
             Novedades y comunicados institucionales
           </p>
         </div>
-        {isAdmin && (
+        {publica && (
           <div className="flex gap-2">
             <button onClick={() => setShowPush(true)} className="btn-secondary">
               <Bell className="w-4 h-4" /> Enviar Push
@@ -506,7 +507,7 @@ export default function ComunicacionesPage() {
                       <img loading="lazy"
                         src={n.imagen} alt=""
                         onClick={ev => { ev.stopPropagation(); setLightbox(n.imagen!) }}
-                        className="rounded-xl border border-slate-200 dark:border-slate-700 w-full max-w-lg max-h-[60vh] object-contain bg-slate-100 dark:bg-slate-800 cursor-zoom-in hover:opacity-90 transition-opacity"
+                        className="rounded-xl border border-slate-200 dark:border-slate-700 w-full max-w-lg max-h-[60dvh] object-contain bg-slate-100 dark:bg-slate-800 cursor-zoom-in hover:opacity-90 transition-opacity"
                         title="Ver imagen completa"
                       />
                     </div>
@@ -535,7 +536,7 @@ export default function ComunicacionesPage() {
                   </p>
                   {/* Sólo con la novedad abierta: es donde se decide compartirla,
                       y arriba la fila de íconos ya está llena. */}
-                  {isSelected && isAdmin && (
+                  {isSelected && publica && (
                     <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700" onClick={ev => ev.stopPropagation()}>
                       <BotonCopiar
                         texto={textoNovedadWhatsapp(n)}
@@ -546,7 +547,7 @@ export default function ComunicacionesPage() {
                   )}
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
-                  {isAdmin && (
+                  {publica && (
                     <>
                       <button
                         onClick={ev => { ev.stopPropagation(); updateNovedad(n.id, { fijado: !n.fijado }) }}
@@ -593,9 +594,9 @@ export default function ComunicacionesPage() {
       </div>
 
       {/* Modal nueva / editar novedad */}
-      {showNueva && isAdmin && (
+      {showNueva && publica && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="card w-full max-w-lg animate-scale-in max-h-[90vh] overflow-y-auto">
+          <div className="card w-full max-w-lg animate-scale-in max-h-[90dvh] overflow-y-auto">
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-[#eef8fc] dark:bg-slate-900 z-10">
               <p className="section-title">{editId ? 'Editar Novedad' : 'Publicar Novedad'}</p>
               <button onClick={handleCerrarModal}><X className="w-5 h-5 text-slate-400" /></button>
@@ -900,7 +901,7 @@ export default function ComunicacionesPage() {
       {showPush && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/50" />
-          <div className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md p-6 space-y-4">
+          <div className="relative bg-white dark:bg-slate-900 rounded-2xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Bell className="w-5 h-5 text-[#23597e]" />

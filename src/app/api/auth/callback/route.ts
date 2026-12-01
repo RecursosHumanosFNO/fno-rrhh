@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 
-// GET /api/auth/callback?code=xxx&next=/reset-password
+// GET /api/auth/callback?code=xxx&next=/dashboard
 // Supabase redirige aquí luego de enviar un email (reset de contraseña, etc.)
 // Pasamos el code al cliente para que lo intercambie por sesión
 // Solo aceptamos rutas internas. Un `next` que empiece con `//` o `/\` lo

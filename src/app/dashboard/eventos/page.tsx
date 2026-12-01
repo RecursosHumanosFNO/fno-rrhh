@@ -1,5 +1,6 @@
 'use client'
 
+import { puedePublicar } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useEscape } from '@/lib/useEscape'
 import { useState, useMemo, useRef, useEffect } from 'react'
@@ -107,7 +108,7 @@ export default function EventosPage() {
   const { user, empleado } = useAuth()
   const { empleados, eventos, addEvento, updateEvento, deleteEvento, addNovedad } = useData()
   const { avisar } = useDialogos()
-  const isAdmin = user?.role === 'admin' || user?.role === 'comunicaciones'
+  const publica = puedePublicar(user?.role)
 
   const hoy = new Date()
   const [viewAnio, setViewAnio] = useState(hoy.getFullYear())
@@ -180,12 +181,12 @@ export default function EventosPage() {
       // Programado: lo ve sólo quien publica, para poder revisarlo antes de que
       // salga. La misma regla está en la base (migración de publicación
       // programada); acá es para que la pantalla acompañe.
-      if (estaProgramada(ev) && !isAdmin) return false
+      if (estaProgramada(ev) && !publica) return false
       if (!ev.destinatarios || ev.destinatarios.length === 0) return true
-      if (isAdmin) return true
+      if (publica) return true
       return ev.destinatarios.includes(empleado?.id ?? '')
     })
-  }, [eventos, isAdmin, empleado?.id])
+  }, [eventos, publica, empleado?.id])
 
   // ── Cumpleaños del mes actual ─────────────────────────────────────────────
   const cumpleaniosMes = useMemo(() => empleados.filter(e => {
@@ -402,7 +403,7 @@ export default function EventosPage() {
             Calendario institucional, actos escolares y cumpleaños del equipo
           </p>
         </div>
-        {isAdmin && (
+        {publica && (
           <button onClick={() => openAdd()} className="btn-primary">
             <Plus className="w-4 h-4" /> Agregar evento
           </button>
@@ -572,7 +573,7 @@ export default function EventosPage() {
                         <span className={`badge text-xs shrink-0 ${EVENTO_TIPO_COLOR[ev.tipo]}`}>
                           {EVENTO_TIPO_LABEL[ev.tipo]}
                         </span>
-                        {isAdmin && !esEventoFijo(ev.id) && (
+                        {publica && !esEventoFijo(ev.id) && (
                           <div className="flex gap-1 shrink-0">
                             <button onClick={() => openEdit(ev)} className="p-1.5 rounded hover:bg-sky-100 dark:hover:bg-sky-900/20 text-slate-400 hover:text-sky-600 transition-colors">
                               <Edit2 className="w-3.5 h-3.5" />
@@ -659,7 +660,7 @@ export default function EventosPage() {
           onClick={() => setSelectedDay(null)}
         >
           <div
-            className="card w-full sm:max-w-2xl animate-scale-in max-h-[85vh] overflow-y-auto rounded-b-none sm:rounded-2xl"
+            className="card w-full sm:max-w-2xl animate-scale-in max-h-[85dvh] overflow-y-auto rounded-b-none sm:rounded-2xl"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 sticky top-0 bg-[#eef8fc] dark:bg-slate-900 z-10">
@@ -667,7 +668,7 @@ export default function EventosPage() {
                 {formatFecha(selectedDay)}
               </p>
               <div className="flex gap-2 shrink-0">
-                {isAdmin && (
+                {publica && (
                   <button onClick={() => openAdd(selectedDay)} className="btn-primary text-sm py-1.5">
                     <Plus className="w-3.5 h-3.5" /> Agregar
                   </button>
@@ -683,7 +684,7 @@ export default function EventosPage() {
               {eventosDia.length === 0 ? (
                 <p className="text-slate-400 text-sm text-center py-4">
                   Sin eventos institucionales este día.
-                  {isAdmin && <span className="block text-xs mt-1">Podés agregar uno con el botón de arriba.</span>}
+                  {publica && <span className="block text-xs mt-1">Podés agregar uno con el botón de arriba.</span>}
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -693,7 +694,7 @@ export default function EventosPage() {
                         <span className={`badge text-xs ${EVENTO_TIPO_COLOR[ev.tipo]}`}>
                           {EVENTO_TIPO_LABEL[ev.tipo]}
                         </span>
-                        {isAdmin && !esEventoFijo(ev.id) && (
+                        {publica && !esEventoFijo(ev.id) && (
                           <div className="flex gap-1 shrink-0">
                             <button onClick={() => openEdit(ev)} className="p-1.5 rounded-lg hover:bg-sky-100 dark:hover:bg-sky-900/20 text-slate-400 hover:text-sky-600 transition-colors">
                               <Edit2 className="w-3.5 h-3.5" />
@@ -734,7 +735,7 @@ export default function EventosPage() {
                         <img loading="lazy"
                           src={ev.imagen} alt=""
                           onClick={() => setLightbox(ev.imagen!)}
-                          className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 w-full max-h-[60vh] object-contain bg-slate-100 dark:bg-slate-800 cursor-zoom-in hover:opacity-90 transition-opacity"
+                          className="mt-3 rounded-lg border border-slate-200 dark:border-slate-700 w-full max-h-[60dvh] object-contain bg-slate-100 dark:bg-slate-800 cursor-zoom-in hover:opacity-90 transition-opacity"
                           title="Ver imagen completa"
                         />
                       )}
@@ -748,7 +749,7 @@ export default function EventosPage() {
                           detalle más metido entre la foto y el adjunto. (Arriba
                           había quedado un segundo par de botones igual, así que
                           se veían los de copiar dos veces.) */}
-                      {isAdmin && (
+                      {publica && (
                         <div className="mt-4 pt-3 border-t border-slate-200 dark:border-slate-700">
                           <BotonCopiar
                             texto={textoEventoWhatsapp(ev)}
@@ -796,7 +797,7 @@ export default function EventosPage() {
       {/* ── Modal agregar/editar evento ──────────────────────────────────────── */}
       {modal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="card w-full max-w-lg animate-scale-in max-h-[90vh] overflow-y-auto">
+          <div className="card w-full max-w-lg animate-scale-in max-h-[90dvh] overflow-y-auto">
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between sticky top-0 bg-[#eef8fc] dark:bg-slate-900 z-10">
               <p className="section-title">
                 {modal.mode === 'edit' ? 'Editar evento' : 'Nuevo evento'}

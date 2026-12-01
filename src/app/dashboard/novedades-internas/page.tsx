@@ -1,5 +1,6 @@
 'use client'
 
+import { puedeNovedadesInternas } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useEscape } from '@/lib/useEscape'
 import Link from 'next/link'
@@ -106,7 +107,7 @@ export default function NovedadesInternasPage() {
   // Mismos roles que acepta el servidor (puedeNovedadesInternas). Esto sólo
   // evita que la pantalla se dibuje: quien la pide igual necesita el permiso
   // del lado del servidor y de la base.
-  if (user && user.role !== 'admin' && user.role !== 'rrhh' && user.role !== 'novedades') {
+  if (user && !puedeNovedadesInternas(user.role)) {
     router.replace('/dashboard')
     return null
   }

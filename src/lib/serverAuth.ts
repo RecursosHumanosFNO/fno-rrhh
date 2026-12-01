@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
 import { NextRequest } from 'next/server'
+import * as permisos from '@/lib/permisos'
 
 // Cliente con service role (bypasea RLS). Solo server-side.
 export function serviceClient(): SupabaseClient | null {
@@ -30,7 +31,8 @@ export interface Requester {
  * administración de cuentas (roles, emails, borrado de usuarios).
  */
 export function esGestionPersonal(r: Requester | null): boolean {
-  return r?.role === 'admin' || r?.role === 'rrhh'
+  // La regla vive en src/lib/permisos.ts, la misma que usan las pantallas.
+  return permisos.puedeGestionarPersonal(r?.role)
 }
 
 /**
@@ -46,7 +48,7 @@ export function esGestionPersonal(r: Requester | null): boolean {
  * y no un descuido.
  */
 export function puedeNovedadesInternas(r: Requester | null): boolean {
-  return r?.role === 'admin' || r?.role === 'rrhh' || r?.role === 'novedades'
+  return permisos.puedeNovedadesInternas(r?.role)
 }
 
 // Identifica al que hace el request validando su JWT de Supabase (NO un id que

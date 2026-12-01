@@ -1,5 +1,6 @@
 'use client'
 
+import { puedeVerRecibosDeTodos } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useEscape } from '@/lib/useEscape'
 import Link from 'next/link'
@@ -29,10 +30,10 @@ export default function RecibosPage() {
   const { user } = useAuth()
   const { empleados, recibos, addRecibo, deleteRecibo, addNotification, firmas, firmarRecibo } = useData()
   const { avisar } = useDialogos()
-  const isAdmin = user?.role === 'admin'
+  const veTodos = puedeVerRecibosDeTodos(user?.role)
   const [adminTab, setAdminTab] = useState<'todos' | 'mis'>('todos')
   // viewAsAdmin: controla el modo de visualización (admin con tab "mis" ve la vista de empleado)
-  const viewAsAdmin = isAdmin && adminTab === 'todos'
+  const viewAsAdmin = veTodos && adminTab === 'todos'
 
   // ── Estado filtros/tabla ───────────────────────────────────────────────
   const [query, setQuery] = useState('')
@@ -525,7 +526,7 @@ export default function RecibosPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-            {isAdmin ? 'Recibos de Sueldo' : 'Mis Recibos de Sueldo'}
+            {veTodos ? 'Recibos de Sueldo' : 'Mis Recibos de Sueldo'}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
             {filtered.length} {filtered.length === 1 ? 'recibo' : 'recibos'} encontrados
@@ -564,7 +565,7 @@ export default function RecibosPage() {
       </div>
 
       {/* Tabs admin/empleado — solo si el usuario es admin */}
-      {isAdmin && (
+      {veTodos && (
         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1 w-fit">
           <button
             onClick={() => setAdminTab('todos')}
@@ -972,7 +973,7 @@ export default function RecibosPage() {
       {/* Modal firma de recibo */}
       {firmaModal && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => { if (!firmando) { setFirmaModal(null); setFirmaAcepto(false) } }}>
-          <div className="card w-full max-w-md animate-scale-in" onClick={e => e.stopPropagation()}>
+          <div className="card w-full max-w-md max-h-[90dvh] overflow-y-auto animate-scale-in" onClick={e => e.stopPropagation()}>
             <div className="p-6">
               <div className="w-14 h-14 bg-brand-100 dark:bg-brand-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
                 <PenLine className="w-7 h-7 text-brand-700 dark:text-brand-400" />

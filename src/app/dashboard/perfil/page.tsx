@@ -244,7 +244,7 @@ export default function PerfilPage() {
   return (
     <div className="page-container">
       {saveOk && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-scale-in">
+        <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-scale-in">
           <CheckCircle2 className="w-5 h-5 shrink-0" />
           <p className="text-sm font-semibold">✓ Cambios guardados correctamente</p>
         </div>

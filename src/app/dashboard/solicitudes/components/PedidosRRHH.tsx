@@ -277,7 +277,7 @@ export function PedidosRRHH({ isAdmin, user, filteredTickets, baseTickets, ticke
       {/* Modal nuevo pedido */}
       {showNuevoTicket && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center sm:justify-center sm:p-4">
-          <div className="card w-full sm:max-w-lg max-h-[90vh] sm:max-h-[85vh] overflow-y-auto animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
+          <div className="card w-full sm:max-w-lg max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <p className="section-title">Nuevo Pedido a RRHH</p>
               <button onClick={() => setShowNuevoTicket(false)}><X className="w-5 h-5 text-slate-400" /></button>

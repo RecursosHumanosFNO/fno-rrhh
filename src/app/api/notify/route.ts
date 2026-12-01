@@ -17,8 +17,10 @@ export const runtime = 'nodejs'
  *              arbitrario exigen además rol de administración.
  */
 const TIPOS_PUBLICOS = new Set(['new_registration'])
-const TIPOS_INTERNOS = new Set(['reset_password', 'alerta_sistema', 'invitacion_acceso'])
-const TIPOS_CUALQUIER_USUARIO = new Set(['new_solicitud', 'password_changed'])
+// reset_password y password_changed se fueron con el login por contraseña:
+// al portal se entra con Google, y ya no hay contraseña que recuperar ni cambiar.
+const TIPOS_INTERNOS = new Set(['alerta_sistema', 'invitacion_acceso'])
+const TIPOS_CUALQUIER_USUARIO = new Set(['new_solicitud'])
 const TIPOS_COMUNICACIONES = new Set(['evento_notificacion', 'novedad_publicada'])
 // Los recibos de sueldo son la excepción: Gestión de Personal no los maneja.
 const TIPOS_SOLO_ADMIN = new Set(['recibo_disponible'])
@@ -78,8 +80,8 @@ export async function POST(req: NextRequest) {
   const data = escaparValores(raw)
 
   // ── Autorización ─────────────────────────────────────────────────────────
-  // Se guarda fuera del bloque: password_changed lo usa para mandarle el aviso
-  // al dueño de la sesión y no a la dirección que venga en el body.
+  // Se guarda fuera del bloque por si algún tipo necesita escribirle al dueño
+  // de la sesión y no a la dirección que venga en el body.
   let requester: Awaited<ReturnType<typeof getRequester>> = null
   const internalKey = process.env.CRON_SECRET
   const esInterno = !!internalKey && req.headers.get('x-internal-key') === internalKey
@@ -329,48 +331,6 @@ export async function POST(req: NextRequest) {
           <div style="background:#f1f5f9;border-radius:8px;padding:12px 16px;margin-top:20px;">
             <p style="margin:0;color:#475569;font-size:13px;line-height:1.6;">Tiene que ser esa misma cuenta de Google: si entrás con otra, el portal no te va a reconocer.</p>
           </div>
-        `),
-      })
-    }
-
-    /* ── Solicitud de reset de contraseña ──────────────────────────────────── */
-    else if (type === 'reset_password') {
-      const resetUrl = `${PORTAL_URL}/reset-password?token=${encodeURIComponent(raw.token ?? '')}`
-      await transporter.sendMail({
-        from, to: raw.email,
-        subject: `🔑 Restablecer contraseña — Portal RRHH FNO`,
-        html: base(`
-          <h3 style="color:${BRAND};margin-top:0;">Restablecer contraseña</h3>
-          <p>Hola <strong>${data.nombre}</strong>,</p>
-          <p style="color:#64748b;">Recibimos una solicitud para restablecer la contraseña de tu cuenta en el Portal RRHH.</p>
-          <p style="color:#64748b;">Hacé clic en el botón de abajo para crear una nueva contraseña. El link es válido por <strong>30 minutos</strong>.</p>
-          ${btn('Restablecer contraseña', resetUrl)}
-          <div style="background:#fef3c7;border-radius:8px;padding:12px 16px;margin-top:20px;">
-            <p style="margin:0;color:#92400e;font-size:13px;">⚠️ Si no solicitaste este cambio, ignorá este email. Tu contraseña no se modificará.</p>
-          </div>
-        `),
-      })
-    }
-
-    /* ── Contraseña cambiada → empleado (aviso de seguridad) ───────────────── */
-    else if (type === 'password_changed') {
-      // El destinatario sale de la sesión, no del body: si no, cualquier
-      // empleado logueado podía disparar mails con el sello de la Fundación a
-      // la dirección que quisiera. Cuando el aviso lo manda el flujo de reset
-      // (server-to-server, sin sesión) se cae al email del body, que en ese
-      // caso lo puso el propio servidor.
-      const destino = requester?.email ?? raw.email
-      await transporter.sendMail({
-        from, to: destino,
-        subject: `🔒 Tu contraseña del Portal RRHH fue cambiada`,
-        html: base(`
-          <h3 style="color:${BRAND};margin-top:0;">Tu contraseña fue actualizada</h3>
-          <p>Hola <strong>${data.nombre}</strong>,</p>
-          <p style="color:#64748b;">Te avisamos que la contraseña de tu cuenta en el Portal RRHH de la <strong>Fundación Neuquén Oeste</strong> fue cambiada correctamente.</p>
-          <div style="background:#fef3c7;border-radius:8px;padding:12px 16px;margin:20px 0;">
-            <p style="margin:0;color:#92400e;font-size:13px;">⚠️ Si <strong>no</strong> fuiste vos quien hizo este cambio, comunicate de inmediato con el área de RRHH: rrhhfundacionnqnoeste@gmail.com</p>
-          </div>
-          <p style="color:#94a3b8;font-size:13px;margin-top:24px;">Por tu seguridad, nunca compartimos tu contraseña por email.</p>
         `),
       })
     }
