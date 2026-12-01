@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
+import { falloCron } from '@/lib/falloCron'
 import { esLunesEnAR } from '@/lib/utils'
 
 export const runtime = 'nodejs'
@@ -423,6 +424,7 @@ export async function GET(req: NextRequest) {
   // ─── Enviar email ─────────────────────────────────────────────────────────
 
   if (!gmailUser || !gmailPass) {
+    falloCron('reporte-diario', 'Gmail no está configurado: el reporte del lunes no salió')
     return NextResponse.json({ ok: false, error: 'Gmail no configurado', html }, { status: 200 })
   }
 

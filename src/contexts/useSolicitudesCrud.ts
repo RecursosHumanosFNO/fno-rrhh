@@ -29,10 +29,31 @@ export function useSolicitudesCrud({ solicitudes, setSolicitudes, empleadosRef, 
   empleadosRef: React.MutableRefObject<Empleado[]>
   addNotification: AddNotification
 }) {
-  const addSolicitud = useCallback((s: Omit<Solicitud, 'id' | 'fechaCreacion' | 'estado'>) => {
+  // Devuelve null si se guardó, o el texto del problema.
+  //
+  // Antes mostraba la solicitud, avisaba al empleado y a RRHH y mandaba el mail
+  // ANTES de saber si la base la había guardado, sin esperar la respuesta. Si
+  // el guardado fallaba, RRHH recibía el aviso de una solicitud que no existía,
+  // el empleado veía "enviada", y a los diez minutos desaparecía. Ahora primero
+  // se guarda; el aviso y el mail salen recién después.
+  const addSolicitud = useCallback(async (s: Omit<Solicitud, 'id' | 'fechaCreacion' | 'estado'>): Promise<string | null> => {
     const nueva: Solicitud = { ...s, id: uid(), estado: 'pendiente', fechaCreacion: hoyAR() }
     const tipoLabel = label(s.tipo)
-    setSolicitudes(prev => [nueva, ...prev])
+
+    if (!supabase) return 'No hay conexión con el servidor.'
+    let { error } = await supabase.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva))
+    if (error) {
+      console.warn('[supabase] insert fno_solicitudes (full):', error.message, error.code)
+      // Reintento sin las columnas de horario, por si falta la migración.
+      ;({ error } = await supabase.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva, true)))
+    }
+    if (error) {
+      console.error('[supabase] insert fno_solicitudes (base):', error.message, error.code)
+      return 'No se pudo enviar la solicitud. Intentá de nuevo en un momento.'
+    }
+
+    // El realtime puede haberla traído ya: se agrega sólo si no está.
+    setSolicitudes(prev => prev.some(x => x.id === nueva.id) ? prev : [nueva, ...prev])
 
     // Confirmación al empleado
     addNotification({
@@ -55,18 +76,7 @@ export function useSolicitudesCrud({ solicitudes, setSolicitudes, empleadosRef, 
       horarioHasta: s.horarioHasta ?? '',
       descripcion: s.descripcion,
     })
-
-    if (supabase) {
-      const sb = supabase
-      sb.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva)).then(({ error }) => {
-        if (!error) return
-        console.warn('[supabase] insert fno_solicitudes (full):', error.message, error.code)
-        // Reintento sin las columnas de horario, por si falta la migración.
-        sb.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva, true)).then(({ error: e2 }) => {
-          if (e2) console.error('[supabase] insert fno_solicitudes (base):', e2.message, e2.code)
-        })
-      })
-    }
+    return null
   }, [setSolicitudes, addNotification, empleadosRef])
 
   /**

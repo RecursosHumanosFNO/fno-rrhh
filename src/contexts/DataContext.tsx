@@ -43,7 +43,7 @@ interface DataContextType {
   actualizarDesvinculacion: (id: string, cambios: Partial<DesvinculacionInfo>) => Promise<boolean>
   reactivarEmpleado: (id: string) => void
   // Solicitudes
-  addSolicitud: (s: Omit<Solicitud, 'id' | 'fechaCreacion' | 'estado'>) => void
+  addSolicitud: (s: Omit<Solicitud, 'id' | 'fechaCreacion' | 'estado'>) => Promise<string | null>
   approveSolicitud: (id: string, comment: string) => Promise<string | null>
   rejectSolicitud: (id: string, comment: string) => Promise<string | null>
   editSolicitud: (id: string, estado: 'aprobado' | 'rechazado', comment: string) => Promise<string | null>
@@ -59,8 +59,8 @@ interface DataContextType {
   updateEvento: (id: string, data: Partial<Omit<Evento, 'id'>>, notifyChannels?: ('app' | 'email')[]) => void
   deleteEvento: (id: string) => void
   // Recibos
-  addRecibo: (r: Omit<Recibo, 'id'>) => void
-  deleteRecibo: (id: string) => void
+  addRecibo: (r: Omit<Recibo, 'id'>) => Promise<boolean>
+  deleteRecibo: (id: string) => Promise<boolean>
   // Firmas de recibos
   firmas: ReciboFirma[]
   firmarRecibo: (reciboId: string, empleadoId: string) => Promise<boolean>

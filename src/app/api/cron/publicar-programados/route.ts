@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
     const nov = mapSupabaseToNovedad(row as Record<string, unknown>)
     // Primero se publica y después se avisa: si el aviso falla, la novedad ya
     // está visible. Al revés, un fallo acá dejaría avisos de algo que nadie ve.
-    const { error } = await sb
+    const { data: publicada, error } = await sb
       .from('fno_novedades')
       .update({ publicar_en: null, aviso_canales: null })
       .eq('id', nov.id)
@@ -59,9 +59,13 @@ export async function GET(req: NextRequest) {
       .maybeSingle()
 
     if (error) { resultado.errores.push(`novedad ${nov.id}: ${error.message}`); continue }
+    // Si otra corrida ya la publicó, el update no toca ninguna fila y vuelve
+    // sin error pero sin datos. Antes sólo se miraba el error, así que se
+    // avisaba igual y la gente recibía el mismo aviso dos veces.
+    if (!publicada) continue
     resultado.novedades++
 
-    await avisar(sb, cronSecret, {
+    resultado.errores.push(...await avisar(sb, cronSecret, {
       canales: nov.avisoCanales ?? [],
       destinatarios: nov.destinatarios ?? [],
       textoApp: `Nueva novedad publicada: ${nov.titulo}`,
@@ -73,7 +77,7 @@ export async function GET(req: NextRequest) {
         titulo: nov.titulo, contenido: nov.contenido, autor: nov.autor,
         imagen: nov.imagen ?? '', emails: emails.join(','),
       }),
-    })
+    }).then(errs => errs.map(e => `novedad ${nov.id}: ${e}`)))
   }
 
   // ── Eventos ───────────────────────────────────────────────────────────────
@@ -86,7 +90,7 @@ export async function GET(req: NextRequest) {
 
   for (const row of evRows ?? []) {
     const ev = mapSupabaseToEvento(row as Record<string, unknown>)
-    const { error } = await sb
+    const { data: publicado, error } = await sb
       .from('fno_eventos')
       .update({ publicar_en: null, aviso_canales: null })
       .eq('id', ev.id)
@@ -95,9 +99,10 @@ export async function GET(req: NextRequest) {
       .maybeSingle()
 
     if (error) { resultado.errores.push(`evento ${ev.id}: ${error.message}`); continue }
+    if (!publicado) continue // otra corrida ya lo publicó (ver novedades)
     resultado.eventos++
 
-    await avisar(sb, cronSecret, {
+    resultado.errores.push(...await avisar(sb, cronSecret, {
       canales: ev.avisoCanales ?? [],
       destinatarios: ev.destinatarios ?? [],
       textoApp: `📅 Nuevo evento: ${ev.titulo} · ${formatFecha(ev.fecha)}${ev.hora ? `, ${ev.hora}` : ''}`,
@@ -116,9 +121,17 @@ export async function GET(req: NextRequest) {
         eventoId: ev.id,
         esEdicion: '',
       }),
-    })
+    }).then(errs => errs.map(e => `evento ${ev.id}: ${e}`)))
   }
 
+  // Con errores la respuesta es 500: así el workflow de GitHub Actions que
+  // llama a esta ruta queda en rojo y llega el aviso de que algo falló. Antes
+  // devolvía siempre 200 "ok", y un mail o una push que no salían no los veía
+  // nadie. Lo publicado, publicado queda: los errores son de los avisos.
+  if (resultado.errores.length > 0) {
+    console.error('[publicar-programados] errores:', resultado.errores)
+    return NextResponse.json({ ok: false, ...resultado }, { status: 500 })
+  }
   return NextResponse.json({ ok: true, ...resultado })
 }
 
@@ -144,8 +157,9 @@ async function avisar(sb: SupabaseClient, cronSecret: string, o: {
   url: string
   emailType: string
   emailData: (emails: string[]) => Record<string, string>
-}) {
-  if (o.canales.length === 0) return
+}): Promise<string[]> {
+  const errores: string[] = []
+  if (o.canales.length === 0) return errores
 
   if (o.canales.includes('app')) {
     const comun = {
@@ -163,16 +177,19 @@ async function avisar(sb: SupabaseClient, cronSecret: string, o: {
       : [{ ...comun, id: crypto.randomUUID(), empleado_id: '', solo_empleado: false }]
 
     const { error } = await sb.from('fno_notifs').insert(filas)
-    if (error) console.error('[publicar-programados] notifs:', error.message)
+    if (error) errores.push(`notificación en la app: ${error.message}`)
 
-    await fetch(`${PORTAL_URL}/api/push/send`, {
+    // Se lee la respuesta: antes sólo se atrapaban los errores de red, y un
+    // 401 o un 500 de la ruta pasaban como si la push hubiera salido.
+    const res = await fetch(`${PORTAL_URL}/api/push/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-internal-key': cronSecret },
       body: JSON.stringify({
         title: o.pushTitulo, body: o.pushCuerpo, url: o.url,
         empleadoIds: o.destinatarios,
       }),
-    }).catch(err => console.error('[publicar-programados] push:', err))
+    }).catch(() => null)
+    if (!res?.ok) errores.push(`push: ${res ? `respondió ${res.status}` : 'error de red'}`)
   }
 
   if (o.canales.includes('email')) {
@@ -184,11 +201,18 @@ async function avisar(sb: SupabaseClient, cronSecret: string, o: {
 
     const emails = (data ?? []).map(e => e.email as string).filter(Boolean)
     if (emails.length > 0) {
-      await fetch(`${PORTAL_URL}/api/notify`, {
+      // /api/notify contesta 200 aunque Gmail rechace el mail, con ok: false
+      // en el cuerpo (ver CLAUDE.md): hay que mirar las dos cosas.
+      const res = await fetch(`${PORTAL_URL}/api/notify`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-internal-key': cronSecret },
         body: JSON.stringify({ type: o.emailType, data: o.emailData(emails) }),
-      }).catch(err => console.error('[publicar-programados] mail:', err))
+      }).catch(() => null)
+      const cuerpo = res ? await res.json().catch(() => ({})) : {}
+      if (!res?.ok || cuerpo.ok === false) {
+        errores.push(`mail: ${res ? (cuerpo.error ?? `respondió ${res.status}`) : 'error de red'}`)
+      }
     }
   }
+  return errores
 }

@@ -13,15 +13,24 @@ export function useRecibosCrud({ setRecibos, setFirmas, empleadosRef, addNotific
   empleadosRef: React.MutableRefObject<Empleado[]>
   addNotification: AddNotification
 }) {
-  const addRecibo = useCallback((r: Omit<Recibo, 'id'>) => {
+  // Devuelve si el recibo quedó guardado.
+  //
+  // Antes lo mostraba, avisaba al empleado y le mandaba el mail sin esperar a
+  // la base. Si el guardado fallaba, el empleado recibía "tenés un recibo
+  // nuevo" de uno que a los diez minutos desaparecía, y el PDF quedaba suelto
+  // en el almacenamiento. Ahora primero se guarda y después se avisa.
+  const addRecibo = useCallback(async (r: Omit<Recibo, 'id'>): Promise<boolean> => {
+    if (!supabase) return false
     const nuevo = { ...r, id: uid() }
-    setRecibos(prev => [nuevo, ...prev])
+    const { error } = await supabase.from('fno_recibos').insert(mapReciboToSupabase(nuevo))
+    if (error) {
+      console.error('[supabase] insert fno_recibos:', error)
+      return false
+    }
+    setRecibos(prev => prev.some(x => x.id === nuevo.id) ? prev : [nuevo, ...prev])
     addNotification({
       texto: 'Nuevo recibo de sueldo disponible — verificá tu sección de recibos',
       tipo: 'recibo', empleadoId: r.empleadoId, soloEmpleado: true,
-    })
-    if (supabase) supabase.from('fno_recibos').insert(mapReciboToSupabase(nuevo)).then(({ error }) => {
-      if (error) console.error('[supabase] insert fno_recibos:', error)
     })
 
     // Aviso por email al empleado. El período se arma con formatMes en vez de
@@ -34,13 +43,21 @@ export function useRecibosCrud({ setRecibos, setFirmas, empleadosRef, addNotific
         periodo: formatMes(r.mes, r.anio),
       })
     }
+    return true
   }, [setRecibos, addNotification, empleadosRef])
 
-  const deleteRecibo = useCallback((id: string) => {
+  // Devuelve si se borró. Sólo saca el registro: el PDF lo borra quien llama,
+  // DESPUÉS de esto (si se borraba primero el archivo y el registro fallaba,
+  // quedaba un recibo apuntando a un PDF que ya no existía).
+  const deleteRecibo = useCallback(async (id: string): Promise<boolean> => {
+    if (!supabase) return false
+    const { error } = await supabase.from('fno_recibos').delete().eq('id', id)
+    if (error) {
+      console.error('[supabase] delete fno_recibos:', error)
+      return false
+    }
     setRecibos(prev => prev.filter(r => r.id !== id))
-    if (supabase) supabase.from('fno_recibos').delete().eq('id', id).then(({ error }) => {
-      if (error) console.error('[supabase] delete fno_recibos:', error)
-    })
+    return true
   }, [setRecibos])
 
   // Devuelve si la firma quedó registrada: la pantalla necesita saberlo para no
