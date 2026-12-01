@@ -26,7 +26,16 @@ async function credencialDe(sb: SupabaseClient, empleadoId: string) {
     .select('credencial_art, credencial_art_nombre')
     .eq('id', empleadoId)
     .maybeSingle()
-  return data as { credencial_art: string | null; credencial_art_nombre: string | null } | null
+  const fila = data as { credencial_art: string | null; credencial_art_nombre: string | null } | null
+  // La ruta se usa para firmar y para borrar dentro del bucket de RECIBOS. Si
+  // no es una de las que arma esta misma ruta (`<legajo>/credencial-art/…`),
+  // se ignora: con una inventada, esto firmaba o borraba el recibo de sueldo
+  // de cualquiera.
+  if (fila?.credencial_art && !fila.credencial_art.startsWith(`${empleadoId}/credencial-art/`)) {
+    console.error('[credencial-art] ruta fuera de lugar ignorada para', empleadoId)
+    return { ...fila, credencial_art: null }
+  }
+  return fila
 }
 
 // Ver la propia credencial es un derecho del empleado; cargarla o borrarla es

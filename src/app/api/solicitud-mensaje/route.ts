@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient, getRequester, esGestionPersonal } from '@/lib/serverAuth'
 import type { MensajeSolicitud } from '@/types'
+import { hoyAR } from '@/lib/utils'
 
 export const runtime = 'nodejs'
 
@@ -78,7 +79,9 @@ export async function POST(req: NextRequest) {
       estado: cerrarComo ?? 'en_revision',
     }
     if (cerrarComo) {
-      update.fecha_resolucion = new Date().toISOString().slice(0, 10)
+      // Fecha de Argentina: con la de UTC, lo que se cerraba después de las
+      // 21 quedaba con la fecha del día siguiente.
+      update.fecha_resolucion = hoyAR()
       update.comentario_admin = mensaje.texto
     }
 

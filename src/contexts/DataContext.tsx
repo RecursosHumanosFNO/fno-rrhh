@@ -44,9 +44,9 @@ interface DataContextType {
   reactivarEmpleado: (id: string) => void
   // Solicitudes
   addSolicitud: (s: Omit<Solicitud, 'id' | 'fechaCreacion' | 'estado'>) => void
-  approveSolicitud: (id: string, comment: string) => void
-  rejectSolicitud: (id: string, comment: string) => void
-  editSolicitud: (id: string, estado: 'aprobado' | 'rechazado', comment: string) => void
+  approveSolicitud: (id: string, comment: string) => Promise<string | null>
+  rejectSolicitud: (id: string, comment: string) => Promise<string | null>
+  editSolicitud: (id: string, estado: 'aprobado' | 'rechazado', comment: string) => Promise<string | null>
   cancelSolicitud: (id: string) => void
   // Mensaje en una solicitud abierta. Con `cerrarComo` (sólo RRHH) además la resuelve.
   responderSolicitud: (id: string, texto: string, cerrarComo?: 'aprobado' | 'rechazado') => Promise<boolean>

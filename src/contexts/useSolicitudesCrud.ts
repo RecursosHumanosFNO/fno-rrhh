@@ -72,26 +72,47 @@ export function useSolicitudesCrud({ solicitudes, setSolicitudes, empleadosRef, 
   /**
    * Resolver una solicitud: aprobar, rechazar y editar hacían exactamente lo
    * mismo salvo el texto que ve el empleado y si se avisa o no al admin.
+   *
+   * Va por /api/solicitud-resolver y espera la respuesta. Antes actualizaba la
+   * base desde el navegador sin mirar el resultado, y para Gestión de Personal
+   * la base lo rechazaba en silencio (la política de UPDATE es sólo de admin):
+   * la pantalla y el mail decían "aprobada" y la solicitud seguía pendiente.
+   * Ahora el aviso y el mail salen recién cuando el servidor confirma; si no,
+   * la pantalla vuelve a como estaba y devuelve el motivo.
+   *
+   * Devuelve null si salió bien, o el texto del problema.
    */
-  const resolver = useCallback((
+  const resolver = useCallback(async (
     id: string,
     estado: 'aprobado' | 'rechazado',
     comment: string,
     opciones: { textoEmpleado: string; avisoAdmin?: (nombre: string) => string },
-  ) => {
-    const fechaRes = hoyAR()
+  ): Promise<string | null> => {
+    const anterior = solicitudes.find(s => s.id === id)
     setSolicitudes(prev => prev.map(s => s.id === id
-      ? { ...s, estado, fechaResolucion: fechaRes, comentarioAdmin: comment }
+      ? { ...s, estado, fechaResolucion: hoyAR(), comentarioAdmin: comment }
       : s
     ))
-    if (supabase) {
-      supabase.from('fno_solicitudes')
-        .update({ estado, fecha_resolucion: fechaRes, comentario_admin: comment })
-        .eq('id', id).then()
+
+    let error: string | null = null
+    try {
+      const res = await authFetch('/api/solicitud-resolver', {
+        method: 'POST',
+        body: JSON.stringify({ solicitudId: id, estado, comentario: comment }),
+      })
+      const cuerpo = await res.json().catch(() => ({}))
+      if (!res.ok || !cuerpo.ok) error = String(cuerpo.error ?? 'No se pudo guardar la resolución.')
+    } catch {
+      error = 'Error de conexión. Intentá de nuevo.'
     }
 
-    const sol = solicitudes.find(s => s.id === id)
-    if (!sol) return
+    if (error) {
+      if (anterior) setSolicitudes(prev => prev.map(s => s.id === id ? anterior : s))
+      return error
+    }
+
+    const sol = anterior
+    if (!sol) return null
 
     addNotification({ texto: opciones.textoEmpleado, tipo: 'solicitud', empleadoId: sol.empleadoId, soloEmpleado: true })
 
@@ -105,31 +126,29 @@ export function useSolicitudesCrud({ solicitudes, setSolicitudes, empleadosRef, 
         email: emp.email, nombre: nombreEmp, tipo: label(sol.tipo), estado, comentario: comment,
       })
     }
+    return null
   }, [solicitudes, setSolicitudes, addNotification, empleadosRef])
 
-  const approveSolicitud = useCallback((id: string, comment: string) => {
+  const approveSolicitud = useCallback((id: string, comment: string) =>
     resolver(id, 'aprobado', comment, {
       textoEmpleado: 'Tu solicitud fue aprobada ✓',
       avisoAdmin: nombre => `Solicitud de ${nombre} aprobada y notificada`,
-    })
-  }, [resolver])
+    }), [resolver])
 
-  const rejectSolicitud = useCallback((id: string, comment: string) => {
+  const rejectSolicitud = useCallback((id: string, comment: string) =>
     resolver(id, 'rechazado', comment, {
       textoEmpleado: 'Tu solicitud fue rechazada',
       avisoAdmin: nombre => `Solicitud de ${nombre} rechazada y notificada`,
-    })
-  }, [resolver])
+    }), [resolver])
 
   // Editar una resolución ya tomada: al admin no se le avisa, porque es él
   // mismo quien la está cambiando.
-  const editSolicitud = useCallback((id: string, estado: 'aprobado' | 'rechazado', comment: string) => {
+  const editSolicitud = useCallback((id: string, estado: 'aprobado' | 'rechazado', comment: string) =>
     resolver(id, estado, comment, {
       textoEmpleado: estado === 'aprobado'
         ? 'Tu solicitud fue actualizada: aprobada ✓'
         : 'Tu solicitud fue actualizada: rechazada',
-    })
-  }, [resolver])
+    }), [resolver])
 
   /**
    * Mensaje dentro de una solicitud abierta. Lo guarda el servidor

@@ -13,7 +13,12 @@ Sentry.init({
   replaysOnErrorSampleRate: 1.0,
   replaysSessionSampleRate: 0.0,
   integrations: [
-    Sentry.replayIntegration({ maskAllText: false, blockAllMedia: false }),
+    // Ante un error Sentry guarda una grabación de la pantalla. Estaba con el
+    // texto y las imágenes a la vista, así que se subían a un servicio externo
+    // DNI, CBU, recibos, licencias médicas y fotos de quien estuviera usando el
+    // portal. La grabación sigue sirviendo para ver qué se tocó y dónde se
+    // rompió; los datos quedan tapados.
+    Sentry.replayIntegration({ maskAllText: true, maskAllInputs: true, blockAllMedia: true }),
   ],
 })
 
