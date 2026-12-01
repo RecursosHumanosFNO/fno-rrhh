@@ -205,6 +205,7 @@ export default function SolicitudesPage() {
     descripcion: '',
   })
   const [newError, setNewError] = useState('')
+  const [enviandoNueva, setEnviandoNueva] = useState(false)
   const [submitToast, setSubmitToast] = useState(false)
 
   // Autocomplete combobox state for mensajeForm employee
@@ -323,12 +324,14 @@ export default function SolicitudesPage() {
     setEditComment(sol.comentarioAdmin ?? '')
   }
 
-  function handleSubmitNueva() {
+  async function handleSubmitNueva() {
+    if (enviandoNueva) return // ya se está enviando (anti doble-click)
     setNewError('')
     if (!newForm.fechaInicio) { setNewError('Indicá la fecha de inicio.'); return }
     if (!newForm.descripcion.trim()) { setNewError('Completá la descripción.'); return }
     if (!user?.empleadoId) return
-    addSolicitud({
+    setEnviandoNueva(true)
+    const error = await addSolicitud({
       empleadoId: user.empleadoId,
       tipo: newForm.tipo,
       fechaInicio: newForm.fechaInicio,
@@ -337,6 +340,9 @@ export default function SolicitudesPage() {
       horarioHasta: newForm.horarioHasta || undefined,
       descripcion: newForm.descripcion,
     })
+    setEnviandoNueva(false)
+    // Si no se guardó, el formulario queda abierto con lo escrito y el motivo.
+    if (error) { setNewError(error); return }
     setShowNueva(false)
     setNewForm({ tipo: 'permiso_personal', fechaInicio: '', fechaFin: '', horarioDesde: '', horarioHasta: '', descripcion: '' })
     setSubmitToast(true)
@@ -938,7 +944,9 @@ export default function SolicitudesPage() {
               </div>
               <div className="flex gap-2 justify-end pt-2">
                 <button onClick={() => setShowNueva(false)} className="btn-secondary">Cancelar</button>
-                <button onClick={handleSubmitNueva} className="btn-primary">Enviar solicitud</button>
+                <button onClick={handleSubmitNueva} disabled={enviandoNueva} className="btn-primary disabled:opacity-60">
+                  {enviandoNueva ? 'Enviando...' : 'Enviar solicitud'}
+                </button>
               </div>
             </div>
           </div>

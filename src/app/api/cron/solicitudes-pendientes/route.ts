@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
+import { falloCron } from '@/lib/falloCron'
 import { esLunesEnAR } from '@/lib/utils'
 
 export const runtime = 'nodejs'
@@ -82,7 +83,7 @@ export async function GET(req: NextRequest) {
     .order('fecha_creacion', { ascending: true })
 
   if (error || !pendientes) {
-    console.error('[cron/solicitudes-pendientes] Error:', error)
+    falloCron('solicitudes-pendientes', 'no se pudieron leer las solicitudes', error)
     return NextResponse.json({ error: 'Error al traer solicitudes' }, { status: 500 })
   }
 

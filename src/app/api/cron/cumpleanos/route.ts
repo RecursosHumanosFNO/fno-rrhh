@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
+import { falloCron } from '@/lib/falloCron'
 import { esc } from '@/lib/htmlMail'
 
 export const runtime = 'nodejs'
@@ -79,7 +80,7 @@ export async function GET(req: NextRequest) {
     .neq('estado', 'inactivo')
 
   if (error || !empleados) {
-    console.error('[cron/cumpleanos] Error al traer empleados:', error)
+    falloCron('cumpleanos', 'no se pudo leer la lista de empleados', error)
     return NextResponse.json({ error: 'Error al traer empleados' }, { status: 500 })
   }
 
@@ -142,7 +143,7 @@ export async function GET(req: NextRequest) {
       fecha: fechaNotif,
       empleado_id: id,
     }).then(({ error: e }) => {
-      if (e) console.error('[cron/cumpleanos] notif cumpleanero:', e)
+      if (e) falloCron('cumpleanos', 'no se guardó la notificación de saludo', e)
     })
 
     // ── 2. Email al cumpleañero ──────────────────────────────────────────────
@@ -158,7 +159,7 @@ export async function GET(req: NextRequest) {
           <p style="color:#64748b;line-height:1.7;">¡Que lo pases genial! 🎉</p>
           ${btn('Ir al Portal', PORTAL_URL)}
         `),
-      }).catch(e => console.error('[cron/cumpleanos] email al cumpleanero:', e))
+      }).catch(e => falloCron('cumpleanos', 'no salió el mail de saludo', e))
     }
 
     // ── 3. Aviso al resto del equipo: sólo en la campanita ───────────────────
@@ -185,7 +186,7 @@ export async function GET(req: NextRequest) {
       }))
     if (avisos.length) {
       const { error: e } = await sb.from('fno_notifs').insert(avisos)
-      if (e) console.error('[cron/cumpleanos] notifs equipo:', e)
+      if (e) falloCron('cumpleanos', 'no se guardaron los avisos al equipo', e)
     }
 
     // ── 4. Aviso resumen para los admins (una sola notif, no una por empleado) ──
@@ -198,7 +199,7 @@ export async function GET(req: NextRequest) {
       empleado_id: '',
       solo_admin: true,
     }).then(({ error: e }) => {
-      if (e) console.error('[cron/cumpleanos] notif resumen admin:', e)
+      if (e) falloCron('cumpleanos', 'no se guardó el resumen para admins', e)
     })
 
     enviados.push(`${nombre} ${apellido}`)

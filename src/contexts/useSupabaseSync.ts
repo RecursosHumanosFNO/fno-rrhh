@@ -18,7 +18,7 @@ import { EVENTOS_FIJOS_IDS } from './useEventosCrud'
 import { useRefEspejo } from './useRefEspejo'
 import type { Setters } from './setters'
 import { authFetch } from '@/lib/authFetch'
-import { fusionarDetalle, type DetalleEmpleado } from './detalleEmpleados'
+import { fusionarDetalle, conservarSensibles, type DetalleEmpleado } from './detalleEmpleados'
 
 // Fallback lento. OJO: NO bajar este intervalo — un polling de 30s descargaba
 // toda la base ~120 veces/hora por pestaña y reventó la cuota de egress de
@@ -127,7 +127,15 @@ export function useSupabaseSync(setters: Setters) {
       if (empRes.data) {
         const directorio = empRes.data.map(r => mapSupabaseToEmpleado(r as Record<string, unknown>))
         const detalle = (detalleRes as { empleados?: DetalleEmpleado[] } | null)?.empleados
-        s.setEmpleados(detalle ? fusionarDetalle(directorio, detalle) : directorio)
+        // Si el detalle no llegó (un corte, un error del servidor), se conservan
+        // los datos sensibles que ya estaban en memoria. Antes se reemplazaba
+        // todo por el directorio solo, y DNI, CBU y contacto quedaban vacíos en
+        // pantalla —con el cartel de "datos faltantes"— hasta el próximo sync.
+        if (detalle) s.setEmpleados(fusionarDetalle(directorio, detalle))
+        else s.setEmpleados(prev => {
+          const porId = new Map(prev.map(e => [e.id, e]))
+          return directorio.map(e => conservarSensibles(e, porId.get(e.id)))
+        })
       }
       avisaMax('fno_solicitudes', solRes.data)
       avisaMax('fno_recibos', recRes.data)

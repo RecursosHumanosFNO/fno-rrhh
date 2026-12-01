@@ -103,20 +103,18 @@ export default function EmpleadoDetailPage() {
   }, [accesoDenegado, router])
 
   // Editable form state — debe estar ANTES de cualquier early return (Rules of Hooks)
-  const [form, setForm] = useState({
-    nombre: emp?.nombre ?? '', apellido: emp?.apellido ?? '', dni: emp?.dni ?? '',
-    cuil: emp?.cuil ?? '', email: emp?.email ?? '',
-    fechaNacimiento: emp?.fechaNacimiento ?? '', telefono: emp?.telefono ?? '',
-    direccion: emp?.direccion ?? '', sector: emp?.sector ?? '', cargo: emp?.cargo ?? '',
-    cargosExtra: emp?.cargosExtra ?? [] as string[],
-    jornada: emp?.jornada ?? 'Full Time',
-    supervisor: emp?.supervisor ?? '', estado: emp?.estado ?? 'activo',
-    fechaIngreso: emp?.fechaIngreso ?? '',
-    contactoNombre: emp?.contactoEmergencia?.nombre ?? '',
-    contactoTelefono: emp?.contactoEmergencia?.telefono ?? '',
-    contactoRelacion: emp?.contactoEmergencia?.relacion ?? '',
-    cbu: emp?.cbu ?? '', banco: emp?.banco ?? '',
-  })
+  const [form, setForm] = useState(() => formDesde(emp))
+
+  // El formulario sigue al legajo mientras no se está editando.
+  //
+  // Antes se llenaba una sola vez, al abrir la ficha, y nunca más: si el
+  // legajo cambiaba después (otro usuario, la sincronización, o los datos
+  // sensibles que llegan aparte) la ficha mostraba lo viejo, y al tocar Editar
+  // y Guardar se escribía lo viejo —o vacío— encima de lo nuevo. Mientras se
+  // edita no se toca, para no pisar lo que la persona está escribiendo.
+  useEffect(() => {
+    if (!editMode && emp) setForm(formDesde(emp))
+  }, [emp, editMode])
   const [savingEmail, setSavingEmail] = useState(false)
   const [saveError, setSaveError] = useState('')
 
@@ -177,7 +175,11 @@ export default function EmpleadoDetailPage() {
     //    Así, aunque el cambio de email falle (email duplicado/ inválido en Auth),
     //    el resto de los datos sí se guardan y no queda todo bloqueado.
     setSavingEmail(true)
-    const ok = await persistEmpleado({
+    // Sólo lo que cambió respecto del legajo. Mandar la ficha entera escribía
+    // también los campos que no se tocaron, y si alguno no había terminado de
+    // cargar (los sensibles llegan aparte) se guardaba vacío.
+    const original = formDesde(emp!)
+    const columnas: Record<string, unknown> = {
       nombre: form.nombre, apellido: form.apellido, dni: form.dni, cuil: form.cuil,
       fecha_nacimiento: form.fechaNacimiento, telefono: form.telefono, direccion: form.direccion,
       sector: form.sector, cargo: form.cargo, cargos_extra: form.cargosExtra,
@@ -189,7 +191,24 @@ export default function EmpleadoDetailPage() {
         relacion: form.contactoRelacion,
       },
       cbu: form.cbu, banco: form.banco,
-    })
+    }
+    const columnasOriginales: Record<string, unknown> = {
+      nombre: original.nombre, apellido: original.apellido, dni: original.dni, cuil: original.cuil,
+      fecha_nacimiento: original.fechaNacimiento, telefono: original.telefono, direccion: original.direccion,
+      sector: original.sector, cargo: original.cargo, cargos_extra: original.cargosExtra,
+      jornada: original.jornada, supervisor: original.supervisor,
+      estado: original.estado, fecha_ingreso: original.fechaIngreso,
+      contacto_emergencia: {
+        nombre: original.contactoNombre,
+        telefono: original.contactoTelefono,
+        relacion: original.contactoRelacion,
+      },
+      cbu: original.cbu, banco: original.banco,
+    }
+    const cambios = Object.fromEntries(
+      Object.entries(columnas).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(columnasOriginales[k])),
+    )
+    const ok = Object.keys(cambios).length === 0 ? true : await persistEmpleado(cambios)
     if (!ok) {
       setSavingEmail(false)
       setSaveError('No se pudieron guardar los cambios. Intentá de nuevo.')
@@ -539,7 +558,7 @@ export default function EmpleadoDetailPage() {
                   {EMPLEADO_ESTADO_LABEL[emp.estado]}
                 </span>
                 {isAdmin && !editMode && (
-                  <button onClick={() => setEditMode(true)} className="btn-secondary bg-white/15 border-white/25 text-white hover:bg-white/25">
+                  <button onClick={() => { setForm(formDesde(emp)); setEditMode(true) }} className="btn-secondary bg-white/15 border-white/25 text-white hover:bg-white/25">
                     <Edit2 className="w-4 h-4" /> Editar
                   </button>
                 )}
@@ -1093,4 +1112,22 @@ export default function EmpleadoDetailPage() {
 
     </div>
   )
+}
+
+// Los valores del formulario de la ficha, a partir del legajo.
+function formDesde(emp: Empleado | undefined) {
+  return {
+    nombre: emp?.nombre ?? '', apellido: emp?.apellido ?? '', dni: emp?.dni ?? '',
+    cuil: emp?.cuil ?? '', email: emp?.email ?? '',
+    fechaNacimiento: emp?.fechaNacimiento ?? '', telefono: emp?.telefono ?? '',
+    direccion: emp?.direccion ?? '', sector: emp?.sector ?? '', cargo: emp?.cargo ?? '',
+    cargosExtra: emp?.cargosExtra ?? [] as string[],
+    jornada: (emp?.jornada ?? 'Full Time') as string,
+    supervisor: emp?.supervisor ?? '', estado: (emp?.estado ?? 'activo') as string,
+    fechaIngreso: emp?.fechaIngreso ?? '',
+    contactoNombre: emp?.contactoEmergencia?.nombre ?? '',
+    contactoTelefono: emp?.contactoEmergencia?.telefono ?? '',
+    contactoRelacion: emp?.contactoEmergencia?.relacion ?? '',
+    cbu: emp?.cbu ?? '', banco: emp?.banco ?? '',
+  }
 }

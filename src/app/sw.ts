@@ -7,7 +7,7 @@
 // worker en un solo archivo TypeScript, que además se typechequea.
 import { defaultCache } from '@serwist/next/worker'
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist'
-import { Serwist } from 'serwist'
+import { NetworkOnly, Serwist } from 'serwist'
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -25,7 +25,26 @@ const serwist = new Serwist({
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
+  // Los datos NUNCA se guardan en el dispositivo; van antes que defaultCache
+  // porque gana la primera regla que coincide.
+  //
+  // defaultCache guarda hasta 24 horas las respuestas GET de /api/… y una hora
+  // las de otros dominios, o sea también las consultas a Supabase. Eso dejaba
+  // en el celular o la compu —aun después de cerrar sesión— legajos con DNI y
+  // CBU, solicitudes, licencias. En un dispositivo compartido de la fundación,
+  // el siguiente que lo usara los tenía a mano en el almacenamiento del
+  // navegador. Con NetworkOnly se piden siempre al servidor y no se guardan.
+  runtimeCaching: [
+    {
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith('/api/'),
+      handler: new NetworkOnly(),
+    },
+    {
+      matcher: ({ url }) => url.hostname.endsWith('.supabase.co'),
+      handler: new NetworkOnly(),
+    },
+    ...defaultCache,
+  ],
   // Si una pantalla del portal no se puede cargar porque se cortó la red, en
   // vez de la página genérica de Chrome se muestra public/offline.html, que el
   // worker ya tiene guardada (todo lo de public/ entra al precache). Por qué es
@@ -57,7 +76,10 @@ self.addEventListener('activate', (event) => {
           // Sólo los de Workbox: los que empiezan con "next-" son los runtime
           // caches del propio Serwist y borrarlos acá los vaciaría en cada
           // activación.
-          .filter((n) => n.startsWith('workbox-'))
+          // Y los cachés de datos que dejaban las versiones anteriores de este
+          // worker ("apis", "cross-origin"): ahora ya no se llenan, pero lo que
+          // quedó guardado en cada dispositivo hay que sacarlo.
+          .filter((n) => n.startsWith('workbox-') || n === 'apis' || n === 'cross-origin')
           .map((n) => caches.delete(n)),
       )
     })(),

@@ -189,11 +189,18 @@ export default function RecibosPage() {
     if (!confirmDelete) return
     setDeleting(true)
     try {
-      // Borrar el PDF del Storage (si tiene)
-      if (confirmDelete.archivoUrl && supabase) {
-        await supabase.storage.from('fno-recibos').remove([confirmDelete.archivoUrl]).catch(() => {})
+      // Primero el registro y recién después el PDF. Al revés, si el registro
+      // no se podía borrar quedaba un recibo apuntando a un archivo que ya no
+      // existía, y su descarga daba error.
+      const ok = await deleteRecibo(confirmDelete.id)
+      if (!ok) {
+        avisar('No se pudo eliminar el recibo. Intentá de nuevo.', 'error')
+        return
       }
-      deleteRecibo(confirmDelete.id)
+      if (confirmDelete.archivoUrl && supabase) {
+        const { error } = await supabase.storage.from('fno-recibos').remove([confirmDelete.archivoUrl])
+        if (error) console.error('[recibos] el registro se borró pero el PDF quedó:', error.message)
+      }
     } finally {
       setDeleting(false)
       setConfirmDelete(null)
@@ -279,15 +286,19 @@ export default function RecibosPage() {
       if (sb) {
         const path = `${uploadForm.empleadoId}/${uploadForm.anio}/${uploadForm.mes.toString().padStart(2, '0')}_${Date.now()}.pdf`
         const { error: upErr } = await sb.storage.from('fno-recibos').upload(path, selectedFile, { contentType: 'application/pdf', upsert: false })
+        // Sin PDF no se registra nada. Antes seguía de largo "sin PDF", aunque
+        // dos líneas más arriba se exige el archivo, y el empleado recibía el
+        // aviso de un recibo que no podía abrir.
         if (upErr) {
-          setUploadError(`Advertencia: No se pudo subir el archivo (${upErr.message}). El recibo se registrará sin PDF.`)
-        } else {
-          storagePath = path
+          setUploadStatus('error')
+          setUploadError(`No se pudo subir el PDF (${upErr.message}). No se registró el recibo; intentá de nuevo.`)
+          return
         }
+        storagePath = path
       }
     }
 
-    addRecibo({
+    const guardado = await addRecibo({
       empleadoId: uploadForm.empleadoId,
       mes: uploadForm.mes,
       anio: uploadForm.anio,
@@ -297,6 +308,13 @@ export default function RecibosPage() {
       archivoUrl: storagePath,
       concepto: uploadForm.concepto,
     })
+    if (!guardado) {
+      // El PDF ya subido no tiene registro que lo use: se saca para no dejarlo suelto.
+      if (storagePath && supabase) await supabase.storage.from('fno-recibos').remove([storagePath])
+      setUploadStatus('error')
+      setUploadError('No se pudo registrar el recibo. No se avisó al empleado; intentá de nuevo.')
+      return
+    }
 
     // Confirmación para el admin
     addNotification({
@@ -391,7 +409,7 @@ export default function RecibosPage() {
         const storagePath = path
 
         const emp = empleados.find(e => e.id === row.empleadoId)
-        addRecibo({
+        const guardado = await addRecibo({
           empleadoId: row.empleadoId,
           mes: bulkMes,
           anio: bulkAnio,
@@ -401,6 +419,11 @@ export default function RecibosPage() {
           archivoUrl: storagePath,
           concepto: bulkConcepto,
         })
+        // Antes la fila se marcaba "lista" aunque el registro no se guardara.
+        if (!guardado) {
+          await sb.storage.from('fno-recibos').remove([storagePath])
+          throw new Error('No se pudo registrar el recibo (no se avisó al empleado)')
+        }
 
         setBulkRows(prev => prev.map(r => r.file.name === row.file.name ? { ...r, uploadStatus: 'done' } : r))
         ok++

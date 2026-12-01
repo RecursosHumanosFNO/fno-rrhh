@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
       empleado_id: destino,
       solo_admin: soloAdmin,
       solo_empleado: notif.soloEmpleado === true,
-      url: typeof notif.url === 'string' ? notif.url : null,
+      url: urlInterna(notif.url),
     }
 
     const { error } = await sb.from('fno_notifs').insert(fila)
@@ -62,4 +62,20 @@ export async function POST(req: NextRequest) {
     console.error('[notificacion]', err)
     return NextResponse.json({ error: 'Error interno' }, { status: 500 })
   }
+}
+
+// Sólo links a pantallas del propio portal.
+//
+// El link se guardaba tal cual venía. Como cualquier empleado puede dejarle una
+// notificación a RRHH (paraRRHH, arriba), alcanzaba con mandar una que dijera
+// "Nueva solicitud…" apuntando a una página falsa de login: RRHH la tocaba en
+// la campanita y salía del portal sin darse cuenta. Todos los avisos legítimos
+// llevan a /dashboard/…; cualquier otra cosa se guarda sin link.
+function urlInterna(url: unknown): string | null {
+  if (typeof url !== 'string') return null
+  const limpia = url.trim()
+  if (!limpia.startsWith('/dashboard')) return null
+  // "//otro-sitio" o "/\otro-sitio" el navegador los toma como otro dominio.
+  if (limpia.startsWith('//') || limpia.includes('\\')) return null
+  return limpia.slice(0, 300)
 }
