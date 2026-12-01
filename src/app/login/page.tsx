@@ -85,7 +85,7 @@ export default function LoginPage() {
         <div className="relative z-10">
           <div className="grid grid-cols-3 gap-4 mb-6">
             {[
-              { n: '+160', label: 'Empleados' },
+              { n: '+200', label: 'Empleados' },
               { n: '+1000', label: 'Alumnos' },
               { n: '24/7', label: 'Disponible' },
             ].map(item => (

@@ -269,7 +269,7 @@ export default function FundacionPage() {
           </p>
           <div className="flex items-center gap-4 mt-6 pt-5 border-t border-white/20">
             <div className="text-center">
-              <p className="text-2xl font-bold text-white">+160</p>
+              <p className="text-2xl font-bold text-white">+200</p>
               <p className="text-blue-200 text-xs">Colaboradores</p>
             </div>
             <div className="w-px h-10 bg-white/20" />
