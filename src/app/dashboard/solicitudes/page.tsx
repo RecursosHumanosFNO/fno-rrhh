@@ -247,7 +247,7 @@ export default function SolicitudesPage() {
     reconocimiento: 'reconocimiento',
   }
 
-  function handleApprove(id: string) {
+  async function handleApprove(id: string) {
     if (resolviendo) return // ya hay una acción en curso (anti doble-click)
     const sol = solicitudes.find(s => s.id === id)
     const emp = sol ? empleados.find(e => e.id === sol.empleadoId) : undefined
@@ -256,8 +256,11 @@ export default function SolicitudesPage() {
       return
     }
     setResolviendo(id)
-    setTimeout(() => setResolviendo(null), 1500)
-    approveSolicitud(id, comments[id] ?? '')
+    // Se espera al servidor: si la aprobación no se guardó, la solicitud sigue
+    // abierta con su comentario, y no se anota nada en Novedades Internas.
+    const error = await approveSolicitud(id, comments[id] ?? '')
+    setResolviendo(null)
+    if (error) { avisar(error, 'error'); return }
     setComments(prev => { const n = { ...prev }; delete n[id]; return n })
     setExpandedId(null)
     // Auto-crear registro de novedad para ausencias y licencias
@@ -277,17 +280,19 @@ export default function SolicitudesPage() {
     }
   }
 
-  function handleReject(id: string) {
+  async function handleReject(id: string) {
     if (resolviendo) return // ya hay una acción en curso (anti doble-click)
     setResolviendo(id)
-    setTimeout(() => setResolviendo(null), 1500)
-    rejectSolicitud(id, comments[id] ?? '')
+    const error = await rejectSolicitud(id, comments[id] ?? '')
+    setResolviendo(null)
+    if (error) { avisar(error, 'error'); return }
     setComments(prev => { const n = { ...prev }; delete n[id]; return n })
     setExpandedId(null)
   }
 
-  function handleEdit(id: string) {
-    editSolicitud(id, editEstado, editComment)
+  async function handleEdit(id: string) {
+    const error = await editSolicitud(id, editEstado, editComment)
+    if (error) { avisar(error, 'error'); return }
     setEditingId(null)
     setEditComment('')
   }

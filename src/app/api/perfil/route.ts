@@ -52,6 +52,17 @@ export async function POST(req: NextRequest) {
     const update: Record<string, unknown> = {}
     if (esAdmin) {
       Object.assign(update, data)
+      // Ni siquiera Gestión de Personal cambia estas columnas por acá:
+      //  - email: es la llave de la cuenta (con qué Google entra cada uno).
+      //    Cambiarlo por acá y después crear la cuenta permitía atar el Gmail
+      //    propio al legajo de otra persona y entrar como ella. Se cambia con
+      //    /api/admin/set-email, que es sólo de admin y actualiza también Auth.
+      //  - credencial_art*: guardan una ruta del bucket privado de recibos;
+      //    con una ruta inventada, /api/credencial-art firmaba o borraba
+      //    cualquier archivo de ese bucket. Las escribe sólo su propia ruta.
+      for (const campo of ['email', 'credencial_art', 'credencial_art_nombre', 'credencial_art_subida_en']) {
+        delete update[campo]
+      }
     } else {
       for (const campo of CAMPOS_EMPLEADO) {
         if (campo in data) update[campo] = (data as Record<string, unknown>)[campo]

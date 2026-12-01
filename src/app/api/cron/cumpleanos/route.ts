@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
+import { esc } from '@/lib/htmlMail'
 
 export const runtime = 'nodejs'
 
@@ -49,7 +50,10 @@ export async function GET(req: NextRequest) {
   }
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  // Sólo la service role. Antes caía a la anon key si faltaba, y con ésa RLS
+  // devuelve la lista vacía: el cron decía "No hay cumpleaños hoy" y nadie se
+  // enteraba de que en realidad no había podido leer nada.
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   const gmailUser = process.env.GMAIL_USER
   const gmailPass = process.env.GMAIL_PASS
 
@@ -106,15 +110,33 @@ export async function GET(req: NextRequest) {
   const adminIds = new Set((adminUsers ?? []).map(u => u.empleado_id as string))
 
   for (const cumpleanero of cumpleaneros) {
+    // Los nombres van escapados: los edita cada empleado desde su perfil, y
+    // así como estaban, un nombre con HTML se metía en el mail.
     const nombre = cumpleanero.nombre as string
     const apellido = cumpleanero.apellido as string
+    const nombreHtml = esc(nombre)
     const email = cumpleanero.email as string | null
     const id = cumpleanero.id as string
+    const textoSaludo = `🎂 ¡Feliz cumpleaños, ${nombre}! Toda la Fundación Neuquén Oeste te desea un día muy especial. ¡Que lo disfrutes!`
+
+    // ── 0. ¿Ya se saludó hoy? ────────────────────────────────────────────────
+    // Si el cron corre dos veces el mismo día (un reintento de Vercel, o una
+    // corrida a mano) no se repite nada. La marca es la propia
+    // notificación de saludo, que se guarda antes que todo lo demás.
+    const { data: yaSaludado } = await sb
+      .from('fno_notifs')
+      .select('id')
+      .eq('empleado_id', id)
+      .eq('fecha', fechaNotif)
+      .eq('texto', textoSaludo)
+      .limit(1)
+      .maybeSingle()
+    if (yaSaludado) continue
 
     // ── 1. Notificación in-app al cumpleañero ────────────────────────────────
     await sb.from('fno_notifs').insert({
       id: crypto.randomUUID(),
-      texto: `🎂 ¡Feliz cumpleaños, ${nombre}! Toda la Fundación Neuquén Oeste te desea un día muy especial. ¡Que lo disfrutes!`,
+      texto: textoSaludo,
       tipo: 'novedad',
       leida: false,
       fecha: fechaNotif,
@@ -130,8 +152,8 @@ export async function GET(req: NextRequest) {
         to: email,
         subject: `🎂 ¡Feliz cumpleaños, ${nombre}!`,
         html: base(`
-          <h3 style="color:${BRAND};margin-top:0;font-size:22px;">🎂 ¡Feliz cumpleaños, ${nombre}!</h3>
-          <p>Hola <strong>${nombre}</strong>,</p>
+          <h3 style="color:${BRAND};margin-top:0;font-size:22px;">🎂 ¡Feliz cumpleaños, ${nombreHtml}!</h3>
+          <p>Hola <strong>${nombreHtml}</strong>,</p>
           <p style="color:#64748b;line-height:1.7;">¡Hoy es tu día especial! Todo el equipo de la <strong>Fundación Neuquén Oeste</strong> te desea un feliz cumpleaños lleno de alegría.</p>
           <p style="color:#64748b;line-height:1.7;">¡Que lo pases genial! 🎉</p>
           ${btn('Ir al Portal', PORTAL_URL)}
@@ -139,48 +161,37 @@ export async function GET(req: NextRequest) {
       }).catch(e => console.error('[cron/cumpleanos] email al cumpleanero:', e))
     }
 
-    // ── 3. Notificación in-app + email a cada otro empleado activo ───────────
-    const otros = empleados.filter(e => e.id !== id)
-
-    for (const otro of otros) {
-      // Notif in-app personal — los admins la reciben como resumen (más abajo), no acá
-      if (!adminIds.has(otro.id as string)) {
-        await sb.from('fno_notifs').insert({
-          id: crypto.randomUUID(),
-          texto: `🎂 ¡Hoy es el cumpleaños de ${nombre} ${apellido}! Aprovechá para felicitarlo/a.`,
-          tipo: 'novedad',
-          leida: false,
-          fecha: fechaNotif,
-          empleado_id: otro.id as string,
-        }).then(({ error: e }) => {
-          if (e) console.error('[cron/cumpleanos] notif equipo:', e)
-        })
-      }
-
-      // Email (solo si tiene email)
-      if (transporter && otro.email) {
-        await transporter.sendMail({
-          from,
-          to: otro.email as string,
-          subject: `🎂 ¡Hoy cumple años ${nombre}!`,
-          html: base(`
-            <h3 style="color:${BRAND};margin-top:0;font-size:20px;">🎂 ¡${nombre} está de cumpleaños!</h3>
-            <p>Hola,</p>
-            <p style="color:#64748b;line-height:1.7;">
-              Hoy <strong>${nombre} ${apellido}</strong> está de cumpleaños.
-              ¡Aprovechá para hacerle llegar tus felicitaciones!
-            </p>
-            ${btn('Ir al Portal', `${PORTAL_URL}/dashboard`)}
-            <p style="color:#94a3b8;font-size:12px;margin-top:24px;">— Portal RRHH · Fundación Neuquén Oeste</p>
-          `),
-        }).catch(e => console.error('[cron/cumpleanos] email equipo:', e))
-      }
+    // ── 3. Aviso al resto del equipo: sólo en la campanita ───────────────────
+    //
+    // Acá antes salía además un MAIL a cada empleado ("hoy cumple X"), uno por
+    // uno: unos 160 por cumpleaños. Gmail permite unos 500 destinatarios por
+    // día a una cuenta común, así que con dos cumpleaños el mismo día —más
+    // cualquier otro aviso— se agotaba el cupo, y Gmail puede bloquear la
+    // cuenta 24 horas, llevándose puestos todos los mails del portal
+    // (invitaciones, avisos de solicitudes, recibos). Además, mandarlos de a
+    // uno podía pasarse del tiempo que Vercel le da a la función.
+    //
+    // La notificación in-app ya le avisa a todos; y se carga de una sola vez,
+    // no una por empleado. Los admins no la reciben: les llega el resumen.
+    const avisos = empleados
+      .filter(e => e.id !== id && !adminIds.has(e.id as string))
+      .map(otro => ({
+        id: crypto.randomUUID(),
+        texto: `🎂 ¡Hoy es el cumpleaños de ${nombre} ${apellido}! Aprovechá para felicitarlo/a.`,
+        tipo: 'novedad',
+        leida: false,
+        fecha: fechaNotif,
+        empleado_id: otro.id as string,
+      }))
+    if (avisos.length) {
+      const { error: e } = await sb.from('fno_notifs').insert(avisos)
+      if (e) console.error('[cron/cumpleanos] notifs equipo:', e)
     }
 
     // ── 4. Aviso resumen para los admins (una sola notif, no una por empleado) ──
     await sb.from('fno_notifs').insert({
       id: crypto.randomUUID(),
-      texto: `🎂 Hoy cumple ${nombre} ${apellido}. Se envió el aviso de cumpleaños a todo el equipo.`,
+      texto: `🎂 Hoy cumple ${nombre} ${apellido}. Se le mandó el saludo y se avisó al equipo en el portal.`,
       tipo: 'sistema',
       leida: false,
       fecha: fechaNotif,
