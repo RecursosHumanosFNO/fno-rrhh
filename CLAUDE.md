@@ -33,12 +33,30 @@ Order matters: DataContext must exist before AuthContext (auth reads/writes empl
 
 ### Auth Flow
 
-1. `supabase.auth.signInWithPassword()` authenticates user
-2. `AuthContext` loads profile from `fno_users` (role) + `fno_empleados` (employee data)
-3. `onAuthStateChange` watches for session changes and keeps state in sync
-4. Inactive employees (`estado === 'inactivo'`) are signed out immediately after login check
+**Sólo Google.** No hay login con contraseña (se retiró, junto con el flujo de
+recuperación). Una contraseña igual existe en Supabase Auth porque la exige, pero
+es al azar y nadie la conoce; nunca crear cuentas con una contraseña elegida.
+
+1. `loginConGoogle()` (`AuthContext`) → `signInWithOAuth` → `/api/auth/callback`.
+2. `AuthContext` busca `fno_users` por `auth_id`. Si no hay fila, llama a
+   `/api/auth/vincular`, que ata la sesión a una cuenta existente **por el email
+   verificado del token** (nunca del body) y no crea cuentas.
+3. Sin cuenta → `/registro`: la persona carga sus datos (`fno_pending`) y espera.
+   `estadoAcceso` = `sin-cuenta` | `pendiente` | `rechazado` | `ok`.
+4. RRHH aprueba: `/api/admin/create-empleado` (con `reusarSiExiste`) y después
+   `/api/admin/create-auth-user`. Ojo: la persona YA tiene usuario de Auth (lo creó
+   su primer login con Google), así que create-auth-user lo reusa. El email de la
+   cuenta sale del legajo, nunca del pedido.
+5. Inactive employees (`estado === 'inactivo'`) are rejected (and banned in Auth).
 
 Five roles: `'admin' | 'employee' | 'comunicaciones' | 'rrhh' | 'novedades'`
+
+**Todas las reglas de permisos están en `src/lib/permisos.ts`** (`esAdmin`,
+`puedeGestionarPersonal`, `puedePublicar`, `puedeVerRecibosDeTodos`,
+`puedeNovedadesInternas`, `puedeOtorgarRol`), con tests. Las usan las pantallas, el
+menú y `serverAuth.ts`. **No compares contra un rol a mano**: antes `isAdmin`
+significaba tres cosas distintas según la pantalla. Esto decide qué se muestra; la
+barrera real sigue siendo el servidor y RLS.
 
 `novedades` es un empleado común que además lleva la bitácora interna
 (`fno_registros_novedad`). No es un escalón de RRHH: no ve legajos, recibos ni
@@ -64,7 +82,15 @@ corresponde a `rrhh`.
 - Supabase Realtime subscriptions for incremental updates (postgres_changes per table)
 - Optimistic updates: local state is updated immediately, Supabase syncs async
 
-**Mappers**: All DB ↔ TypeScript conversions handle snake_case ↔ camelCase. Look for `mapEmpleadoFromSupabase` / `mapEmpleadoToSupabase` patterns in `DataContext.tsx`. Always go through these mappers when adding new fields.
+**Mappers**: All DB ↔ TypeScript conversions handle snake_case ↔ camelCase, in `src/contexts/mappers.ts` (`mapSupabaseToEmpleado` / `mapEmpleadoToSupabase`, etc.). Always go through these mappers when adding new fields.
+
+**Escrituras desde el navegador: el error #1 de este proyecto.** RLS bloquea en silencio muchos
+inserts/updates hechos con la anon key, y el código no miraba el resultado: la pantalla mostraba un
+cambio que la base nunca recibió (y a veces mandaba avisos y mails de algo que no existía). Reglas:
+esperar la respuesta (`await`), revertir si falla, avisar al usuario, y recién después notificar o
+mandar mails. Lo que RLS no deja (ej. resolver solicitudes, editar legajos de otros) va por una ruta
+`/api/` con service role. `updateEmpleado` del contexto hace un upsert que RLS bloquea: para persistir
+cambios de un legajo usá `/api/perfil` (`persistEmpleadoViaApi`).
 
 ### API Routes (`/src/app/api/`)
 
@@ -77,7 +103,15 @@ All routes use Node.js runtime and the Supabase **service role key** (never expo
 | `POST /api/admin/set-role` | Updates user role |
 | `POST /api/admin/set-email` | Updates email in Auth + DB |
 | `POST /api/admin/delete-user` | Deletes from Auth + DB |
-| `POST/PUT/GET /api/reset-password` | Token-based password reset flow |
+| `POST /api/admin/reenviar-invitacion` | Re-sends the access notice (email from the DB, never the body) |
+| `POST /api/auth/vincular` | Links a Google session to an existing `fno_users` row by verified email |
+| `GET/POST/DELETE /api/credencial-art` | ART credential PDF (path must be `<legajo>/credencial-art/…`) |
+| `GET /api/empleados-detalle` | Sensitive employee fields (own file, or all for gestión de personal) |
+| `POST /api/notificacion` | In-app notification insert (links only `/dashboard/…`) |
+| `GET/POST /api/pendientes` | Pending-access queue for RRHH |
+| `POST/DELETE /api/registro-foto` | Internal-log photos in a private bucket |
+| `POST /api/solicitud-mensaje` | Message inside a request (RRHH ↔ employee), can close it |
+| `POST /api/solicitud-resolver` | Approve / reject a request (gestión de personal) |
 | `POST /api/notify` | Email dispatch via Gmail/nodemailer (13+ email types) |
 | `POST /api/perfil` | Employee profile writes (photos included) via service role |
 | `POST /api/recibo-url` | Supabase Storage signed URL for receipt view/download |
@@ -92,7 +126,9 @@ All routes use Node.js runtime and the Supabase **service role key** (never expo
 | `GET /api/cron/publicar-programados` | Publica las novedades/eventos con `publicar_en` vencido y recién ahí manda los avisos. Lo llama **GitHub Actions cada 15 min** (`.github/workflows/publicar-programados.yml`), no Vercel: el plan Hobby permite una sola corrida diaria |
 
 Admin routes verify the requester's role by looking up `fno_users` with their `auth_id` before acting.
-Assigning the `admin` or `rrhh` role is admin-only — `rrhh` can only grant `employee` or `comunicaciones`.
+Assigning the `admin` or `rrhh` role is admin-only — `rrhh` can grant `employee`, `comunicaciones` or `novedades` (`puedeOtorgarRol`).
+`/api/perfil` lets gestión de personal write any column **except** `email` (use `set-email`, admin-only) and `credencial_art*`.
+Cron failures go to Sentry via `falloCron()` (`src/lib/falloCron.ts`); `publicar-programados` returns 500 on any failed notice so the GitHub workflow turns red.
 The three crons authenticate with `Authorization: Bearer $CRON_SECRET`; `/api/notify` accepts the same
 secret as `x-internal-key` for server-to-server calls.
 
@@ -112,8 +148,16 @@ RLS is enabled on all tables. Service role key bypasses RLS (server-side only).
 | `fno_tickets` | RRHH portal requests |
 | `fno_notifs` | In-app notifications |
 | `fno_pending` | Pending registration queue |
-| `fno_registros_novedad` | Internal event log (admin-only) |
-| `fno_password_resets` | Temporary reset tokens (30-min expiry) |
+| `fno_registros_novedad` | Internal event log (admin, rrhh, novedades — `fno_puede_novedades_internas()`) |
+| `fno_password_resets` | Obsoleta (era del login con contraseña); ya no la usa nada |
+
+Storage: `fno-recibos` (privado, PDFs de sueldo y credenciales ART), `fno-registros` (privado,
+fotos de la bitácora) y `fno-media` (lectura pública; escritura por carpeta según
+`fno_puede_escribir_media()`: `fotos/<legajo>`, `novedades`, `eventos`, `registros`).
+
+**Service worker**: todo lo de `public/` entra al precache y una URL que falle rompe la instalación
+(y con ella las push). Las respuestas de `/api/` y de Supabase son `NetworkOnly`: nunca se guardan en
+el dispositivo. Sin red, una pantalla que no carga muestra `public/offline.html`.
 
 ### Email System
 
@@ -121,6 +165,10 @@ All emails go through `POST /api/notify`. Email failures are non-fatal — the A
 operation continues — but the body carries `ok: false`, and anything that tells the user an email was
 sent must read it. `sendEmail()` (`src/contexts/email.ts`) returns that boolean; don't assume delivery.
 Gmail credentials: `GMAIL_USER` + `GMAIL_PASS` (app password).
+
+**Cupo de Gmail (~500 destinatarios por día, contando cada CCO).** Si se pasa, Gmail puede bloquear la
+cuenta 24 h y se caen todos los mails del portal. No mandar mails masivos de rutina (por eso el
+cumpleaños avisa al equipo sólo por la campanita).
 
 `/api/notify` is not an open relay: each email type is authorised in a table at the top of the route
 (public / any authenticated user / comunicaciones / gestión de personal / admin-only / internal).
@@ -131,7 +179,7 @@ Gmail credentials: `GMAIL_USER` + `GMAIL_PASS` (app password).
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=          # Server-side API routes only
-NEXT_PUBLIC_PORTAL_URL=             # Used in email templates
+NEXT_PUBLIC_PORTAL_URL=             # Used in email templates (usar https://www.portalfno.com)
 GMAIL_USER=
 GMAIL_PASS=
 CRON_SECRET=                        # Vercel crons + x-internal-key for /api/notify
@@ -155,7 +203,7 @@ Employees are never hard-deleted. They are marked `estado: 'inactivo'` (desactiv
 ### Adding New Fields to fno_empleados
 
 1. Add TypeScript type in `src/types/index.ts`
-2. Add mapper in both directions in `DataContext.tsx` (`mapEmpleadoFromSupabase` + `mapEmpleadoToSupabase`)
+2. Add mapper in both directions in `src/contexts/mappers.ts` (`mapSupabaseToEmpleado` + `mapEmpleadoToSupabase`); if it is sensitive, add it to `CAMPOS_SENSIBLES` (`src/contexts/detalleEmpleados.ts`)
 3. Add API backwards-compat fallback if the Supabase column may not exist yet (pattern already used in `create-auth-user`)
 4. Run migration in Supabase dashboard
 

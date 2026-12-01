@@ -1,5 +1,6 @@
 'use client'
 
+import { puedeGestionarPersonal } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useEscape } from '@/lib/useEscape'
 import Link from 'next/link'
@@ -143,7 +144,7 @@ export default function SolicitudesPage() {
   const { user } = useAuth()
   const { empleados, solicitudes, addSolicitud, approveSolicitud, rejectSolicitud, editSolicitud, cancelSolicitud, responderSolicitud, tickets, addTicket, respondTicket, addNotification, addRegistroNovedad } = useData()
   const { avisar, confirmar } = useDialogos()
-  const isAdmin = user?.role === 'admin' || user?.role === 'rrhh'
+  const gestiona = puedeGestionarPersonal(user?.role)
   const [activeTab, setActiveTab] = useState<'solicitudes' | 'pedidos'>('solicitudes')
 
   const [estadoFilter, setEstadoFilter] = useState('')
@@ -175,7 +176,7 @@ export default function SolicitudesPage() {
   const [ticketForm, setTicketForm] = useState({ tipo: 'consulta' as TicketTipo, asunto: '', descripcion: '' })
   const [ticketError, setTicketError] = useState('')
 
-  const baseTickets = isAdmin ? tickets : tickets.filter(t => t.empleadoId === user?.empleadoId)
+  const baseTickets = gestiona ? tickets : tickets.filter(t => t.empleadoId === user?.empleadoId)
   const filteredTickets = baseTickets
     .filter(t => !ticketEstadoFilter || t.estado === ticketEstadoFilter)
     .sort((a, b) => b.fechaCreacion.localeCompare(a.fechaCreacion))
@@ -212,7 +213,7 @@ export default function SolicitudesPage() {
   const [mensajeQuery, setMensajeQuery] = useState('')
   const [mensajeDropOpen, setMensajeDropOpen] = useState(false)
 
-  const base = isAdmin
+  const base = gestiona
     ? solicitudes
     : solicitudes.filter(s => s.empleadoId === user?.empleadoId)
 
@@ -357,7 +358,7 @@ export default function SolicitudesPage() {
     <div className="page-container">
       {/* Toast confirmación nueva solicitud */}
       {submitToast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-scale-in">
+        <div className="fixed bottom-[calc(1.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 z-50 bg-emerald-600 text-white px-5 py-3 rounded-2xl shadow-xl flex items-center gap-2.5 animate-scale-in">
           <CheckCircle2 className="w-5 h-5 shrink-0" />
           <p className="text-sm font-semibold">Solicitud enviada correctamente. RRHH la revisará pronto.</p>
         </div>
@@ -367,7 +368,7 @@ export default function SolicitudesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800 dark:text-slate-100">
-            {isAdmin ? 'Gestión de Solicitudes y Pedidos' : 'Mis Solicitudes y Pedidos'}
+            {gestiona ? 'Gestión de Solicitudes y Pedidos' : 'Mis Solicitudes y Pedidos'}
           </h1>
           <p className="text-slate-500 dark:text-slate-400 text-sm mt-0.5">
             {activeTab === 'solicitudes'
@@ -375,7 +376,7 @@ export default function SolicitudesPage() {
               : `${filteredTickets.length} pedidos · ${ticketsActivos} activos`}
           </p>
         </div>
-        {isAdmin && activeTab === 'solicitudes' && (
+        {gestiona && activeTab === 'solicitudes' && (
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => exportarSolicitudesExcel(filtered, empleados)}
@@ -389,12 +390,12 @@ export default function SolicitudesPage() {
             </button>
           </div>
         )}
-        {!isAdmin && activeTab === 'solicitudes' && (
+        {!gestiona && activeTab === 'solicitudes' && (
           <button onClick={() => setShowNueva(true)} className="btn-primary">
             <Plus className="w-4 h-4" /> Nueva solicitud
           </button>
         )}
-        {!isAdmin && activeTab === 'pedidos' && (
+        {!gestiona && activeTab === 'pedidos' && (
           <button onClick={() => setShowNuevoTicket(true)} className="btn-primary">
             <Plus className="w-4 h-4" /> Nuevo pedido
           </button>
@@ -431,7 +432,7 @@ export default function SolicitudesPage() {
 
       {activeTab === 'pedidos' && (
         <PedidosRRHH
-          isAdmin={isAdmin} user={user}
+          isAdmin={gestiona} user={user}
           filteredTickets={filteredTickets} baseTickets={baseTickets}
           ticketsActivos={ticketsActivos} ticketEstadoFilter={ticketEstadoFilter}
           setTicketEstadoFilter={setTicketEstadoFilter}
@@ -470,7 +471,7 @@ export default function SolicitudesPage() {
 
       {/* Filters */}
       <div className="card p-4 flex flex-wrap gap-3">
-        {isAdmin && (
+        {gestiona && (
           <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 flex-1 min-w-48">
             <Search className="w-4 h-4 text-slate-400 shrink-0" />
             <input
@@ -500,7 +501,7 @@ export default function SolicitudesPage() {
             </optgroup>
           ))}
         </select>
-        {isAdmin && (
+        {gestiona && (
           <>
             <input
               type="date"
@@ -531,7 +532,7 @@ export default function SolicitudesPage() {
         <div className="card p-12 text-center">
           <ClipboardList className="w-12 h-12 text-slate-300 mx-auto mb-3" />
           <p className="text-slate-500 font-medium">No hay solicitudes</p>
-          {!isAdmin && (
+          {!gestiona && (
             <button onClick={() => setShowNueva(true)} className="btn-primary mt-3">
               <Plus className="w-4 h-4" /> Nueva solicitud
             </button>
@@ -568,7 +569,7 @@ export default function SolicitudesPage() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {isAdmin && emp ? <><Link href={`/dashboard/empleados/${emp.id}`} className="relative inline-block font-medium hover:text-brand-700 dark:hover:text-brand-300 transition-colors duration-200 after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 hover:after:w-full after:bg-brand-600 dark:after:bg-brand-400 after:transition-all after:duration-200" onClick={e => e.stopPropagation()}>{emp.nombre} {emp.apellido}</Link>{' · '}</> : ''}
+                      {gestiona && emp ? <><Link href={`/dashboard/empleados/${emp.id}`} className="relative inline-block font-medium hover:text-brand-700 dark:hover:text-brand-300 transition-colors duration-200 after:absolute after:bottom-0 after:left-0 after:h-[1.5px] after:w-0 hover:after:w-full after:bg-brand-600 dark:after:bg-brand-400 after:transition-all after:duration-200" onClick={e => e.stopPropagation()}>{emp.nombre} {emp.apellido}</Link>{' · '}</> : ''}
                       {formatFecha(sol.fechaInicio)}{sol.fechaFin ? ` al ${formatFecha(sol.fechaFin)}` : ''}
                       {sol.horarioDesde ? ` · ${sol.horarioDesde}${sol.horarioHasta ? ` a ${sol.horarioHasta} hs` : ' hs'}` : ''}
                       {' · '}Creada el {formatFecha(sol.fechaCreacion)}
@@ -580,7 +581,7 @@ export default function SolicitudesPage() {
 
                 {isOpen && (
                   <div className="border-t border-slate-100 dark:border-slate-800 p-4 space-y-4 bg-slate-50/50 dark:bg-slate-800/30 animate-fade-in">
-                    {isAdmin && emp && (
+                    {gestiona && emp && (
                       <div className="flex items-center gap-2.5">
                         <Link href={`/dashboard/empleados/${emp.id}`} className="w-8 h-8 rounded-full bg-brand-700 flex items-center justify-center text-white text-xs font-bold overflow-hidden ring-0 hover:ring-2 hover:ring-brand-400 hover:scale-110 transition-all duration-200 shrink-0">
                           {emp.foto ? <img loading="lazy" width={32} height={32} src={emp.foto} alt="" className="w-8 h-8 object-cover" /> : `${emp.nombre.charAt(0)}${emp.apellido.charAt(0)}`}
@@ -605,8 +606,8 @@ export default function SolicitudesPage() {
                     <Conversacion
                       mensajes={sol.conversacion ?? []}
                       abierta={sol.estado === 'pendiente' || sol.estado === 'en_revision'}
-                      puedeEscribir={isAdmin || sol.empleadoId === user?.empleadoId}
-                      puedeCerrar={isAdmin}
+                      puedeEscribir={gestiona || sol.empleadoId === user?.empleadoId}
+                      puedeCerrar={gestiona}
                       onEnviar={(texto, cerrarComo) => responderSolicitud(sol.id, texto, cerrarComo)}
                     />
 
@@ -625,7 +626,7 @@ export default function SolicitudesPage() {
                     {/* Admin actions — pendiente y sin conversación abierta.
                         Cuando ya hay ida y vuelta, los botones viven adentro de
                         <Conversacion> para no tener dos lugares donde resolver. */}
-                    {isAdmin && sol.estado === 'pendiente' && !(sol.conversacion?.length) && (
+                    {gestiona && sol.estado === 'pendiente' && !(sol.conversacion?.length) && (
                       <div className="space-y-2">
                         <textarea
                           className="form-input text-sm resize-none"
@@ -646,7 +647,7 @@ export default function SolicitudesPage() {
                     )}
 
                     {/* Admin actions — editar resolución ya tomada */}
-                    {isAdmin && (sol.estado === 'aprobado' || sol.estado === 'rechazado') && (
+                    {gestiona && (sol.estado === 'aprobado' || sol.estado === 'rechazado') && (
                       editingId === sol.id ? (
                         <div className="space-y-2 border border-slate-200 dark:border-slate-700 rounded-xl p-3 bg-slate-50 dark:bg-slate-800/50">
                           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Editar resolución</p>
@@ -691,7 +692,7 @@ export default function SolicitudesPage() {
                     )}
 
                     {/* Employee cancel */}
-                    {!isAdmin && (sol.estado === 'pendiente' || sol.estado === 'en_revision') && (
+                    {!gestiona && (sol.estado === 'pendiente' || sol.estado === 'en_revision') && (
                       <div className="flex justify-end">
                         <button
                           onClick={() => setConfirmCancel(sol.id)}
@@ -722,7 +723,7 @@ export default function SolicitudesPage() {
       {/* Modal — Enviar mensaje a empleado */}
       {showMensaje && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center sm:justify-center sm:p-4">
-          <div className="card w-full sm:max-w-lg animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
+          <div className="card w-full sm:max-w-lg max-h-[90dvh] overflow-y-auto animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <p className="section-title flex items-center gap-2"><Bell className="w-4 h-4" /> Enviar mensaje a empleado</p>
               <button onClick={() => setShowMensaje(false)}><X className="w-5 h-5 text-slate-400" /></button>
@@ -841,7 +842,7 @@ export default function SolicitudesPage() {
       {/* Confirmar cancelación */}
       {confirmCancel && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center sm:justify-center sm:p-4" onClick={() => setConfirmCancel(null)}>
-          <div className="card w-full sm:max-w-sm animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
+          <div className="card w-full sm:max-w-sm max-h-[90dvh] overflow-y-auto animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
             <div className="p-6 text-center">
               <div className="w-14 h-14 bg-red-100 dark:bg-red-900/30 rounded-full flex items-center justify-center mx-auto mb-4">
                 <XCircle className="w-7 h-7 text-red-500" />
@@ -874,7 +875,7 @@ export default function SolicitudesPage() {
       {/* Nueva solicitud modal — bottom sheet en mobile, centrado en desktop */}
       {showNueva && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center sm:justify-center sm:p-4">
-          <div className="card w-full sm:max-w-lg max-h-[90vh] sm:max-h-[85vh] overflow-y-auto animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
+          <div className="card w-full sm:max-w-lg max-h-[90dvh] sm:max-h-[85dvh] overflow-y-auto animate-scale-in rounded-t-2xl rounded-b-none sm:rounded-2xl" onClick={e => e.stopPropagation()}>
             <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
               <p className="section-title">Nueva Solicitud</p>
               <button onClick={() => setShowNueva(false)}><X className="w-5 h-5 text-slate-400" /></button>

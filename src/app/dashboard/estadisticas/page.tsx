@@ -1,5 +1,6 @@
 'use client'
 
+import { puedeGestionarPersonal } from '@/lib/permisos'
 import { useMemo, useEffect } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
@@ -24,7 +25,7 @@ export default function EstadisticasPage() {
   const router = useRouter()
 
   useEffect(() => {
-    if (user && user.role !== 'admin' && user.role !== 'rrhh') router.replace('/dashboard')
+    if (user && !puedeGestionarPersonal(user.role)) router.replace('/dashboard')
   }, [user, router])
 
   const totalEmpleados = empleados.length
@@ -128,7 +129,7 @@ export default function EstadisticasPage() {
   // El corte de acceso va DESPUÉS de todos los hooks: si retorna antes, React
   // ve distinta cantidad de hooks entre renders (al resolverse el rol) y la
   // página crashea con "Rendered more hooks than during the previous render".
-  if (!user || (user.role !== 'admin' && user.role !== 'rrhh')) return null
+  if (!user || !puedeGestionarPersonal(user.role)) return null
 
   // ── Helpers de estilo Excel ────────────────────────────────────────────────
   // ── Paleta FNO ────────────────────────────────────────────────────────────

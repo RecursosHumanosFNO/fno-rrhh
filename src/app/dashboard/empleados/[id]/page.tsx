@@ -1,5 +1,6 @@
 'use client'
 
+import { esAdmin, puedeGestionarPersonal, ETIQUETA_ROL } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useState, useRef, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
@@ -91,12 +92,12 @@ export default function EmpleadoDetailPage() {
       })
   }, [id])
 
-  const isAdmin = user?.role === 'admin' || user?.role === 'rrhh'
+  const gestiona = puedeGestionarPersonal(user?.role)
   const emp = empleados.find(e => e.id === id)
   // Foto: prioridad a cambios locales (handlePhotoUpload), luego la cargada on-demand
   const fotoDisplay = emp?.foto || profileFoto || ''
   const fotoCoverDisplay = emp?.fotoCover || profileFotoCover || ''
-  const accesoDenegado = !!user && !isAdmin && user?.empleadoId !== id
+  const accesoDenegado = !!user && !gestiona && user?.empleadoId !== id
 
   useEffect(() => {
     if (accesoDenegado) router.replace('/dashboard')
@@ -489,7 +490,7 @@ export default function EmpleadoDetailPage() {
   return (
     <div className="page-container">
       {/* Back */}
-      {isAdmin && (
+      {gestiona && (
         <Link href="/dashboard/empleados" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 mb-2">
           <ArrowLeft className="w-4 h-4" /> Volver a empleados
         </Link>
@@ -519,7 +520,7 @@ export default function EmpleadoDetailPage() {
                       : `${emp.nombre.charAt(0)}${emp.apellido.charAt(0)}`
                     }
                   </div>
-                  {isAdmin && (
+                  {gestiona && (
                     <>
                       <button
                         onClick={() => fotoRef.current?.click()}
@@ -557,12 +558,12 @@ export default function EmpleadoDetailPage() {
                 <span className={`badge text-sm py-1 px-3 ${EMPLEADO_ESTADO_COLOR[emp.estado]}`}>
                   {EMPLEADO_ESTADO_LABEL[emp.estado]}
                 </span>
-                {isAdmin && !editMode && (
+                {gestiona && !editMode && (
                   <button onClick={() => { setForm(formDesde(emp)); setEditMode(true) }} className="btn-secondary bg-white/15 border-white/25 text-white hover:bg-white/25">
                     <Edit2 className="w-4 h-4" /> Editar
                   </button>
                 )}
-                {isAdmin && !editMode && id !== user?.empleadoId && (
+                {gestiona && !editMode && id !== user?.empleadoId && (
                   <>
                     {emp.estado === 'inactivo' ? (
                       <button
@@ -581,7 +582,7 @@ export default function EmpleadoDetailPage() {
                         <UserX className="w-4 h-4" /> Desactivar
                       </button>
                     )}
-                    {user?.role === 'admin' && (
+                    {esAdmin(user?.role) && (
                       <button onClick={() => { setShowDelete(true); setDeleteErr('') }} title="Eliminar empleado"
                         className="btn-secondary bg-red-500/20 border-red-300/40 text-white hover:bg-red-500/40">
                         <Trash2 className="w-4 h-4" />
@@ -589,7 +590,7 @@ export default function EmpleadoDetailPage() {
                     )}
                   </>
                 )}
-                {isAdmin && editMode && (
+                {gestiona && editMode && (
                   <>
                     <button onClick={() => { setEditMode(false); setSaveError('') }} disabled={savingEmail} className="btn-secondary bg-white/15 border-white/25 text-white hover:bg-white/25 disabled:opacity-50">
                       <X className="w-4 h-4" /> Cancelar
@@ -641,7 +642,7 @@ export default function EmpleadoDetailPage() {
               Perfil incompleto · {missingFields.length} dato{missingFields.length > 1 ? 's' : ''} faltante{missingFields.length > 1 ? 's' : ''}
             </p>
             <p className="text-xs text-amber-700/80 dark:text-amber-400/80 mt-0.5">
-              {isAdmin
+              {gestiona
                 ? 'Completá los datos del empleado en la pestaña Personal para desactivar este aviso.'
                 : 'Comunicáte con RRHH para completar tu perfil. Faltan los siguientes datos:'}
             </p>
@@ -687,7 +688,7 @@ export default function EmpleadoDetailPage() {
               ].map(({ label, key, value }) => (
                 <div key={label} className="flex flex-col sm:flex-row sm:items-center gap-1 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:w-40 shrink-0">{label}</span>
-                  {isAdmin && editMode
+                  {gestiona && editMode
                     ? <input className="form-input text-sm flex-1" value={value} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} />
                     : <span className="text-sm text-slate-700 dark:text-slate-300 min-w-0">{value || '—'}</span>
                   }
@@ -695,14 +696,14 @@ export default function EmpleadoDetailPage() {
               ))}
               <div className="flex flex-col sm:flex-row sm:items-center gap-1 py-2 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:w-40 shrink-0">Fecha de nacimiento</span>
-                {isAdmin && editMode
+                {gestiona && editMode
                   ? <input className="form-input text-sm flex-1" type="date" value={form.fechaNacimiento} onChange={e => setForm(f => ({ ...f, fechaNacimiento: e.target.value }))} />
                   : <span className="text-sm text-slate-700 dark:text-slate-300 min-w-0">{emp.fechaNacimiento ? `${formatFecha(emp.fechaNacimiento)}${edad ? ` (${edad} años)` : ''}` : '—'}</span>
                 }
               </div>
               <div className="flex flex-col sm:flex-row sm:items-start gap-1 py-2 border-b border-slate-100 dark:border-slate-800">
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:w-40 shrink-0 sm:pt-2">Email</span>
-                {isAdmin && editMode ? (
+                {gestiona && editMode ? (
                   <div className="flex-1">
                     <input
                       className="form-input text-sm w-full"
@@ -726,7 +727,7 @@ export default function EmpleadoDetailPage() {
               ].map(({ label, key, value }) => (
                 <div key={label} className="flex flex-col sm:flex-row sm:items-center gap-1 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
                   <span className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:w-40 shrink-0">{label}</span>
-                  {isAdmin && editMode
+                  {gestiona && editMode
                     ? <input className="form-input text-sm flex-1" value={value} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} />
                     : <span className="text-sm text-slate-700 dark:text-slate-300 min-w-0">{value || '—'}</span>
                   }
@@ -746,7 +747,7 @@ export default function EmpleadoDetailPage() {
                 ].map(({ label, key, value }) => (
                   <div key={label} className="flex flex-col sm:flex-row sm:items-center gap-1 py-2 border-b border-slate-100 dark:border-slate-800 last:border-0">
                     <span className="text-xs font-medium text-slate-500 dark:text-slate-400 sm:w-28 shrink-0">{label}</span>
-                    {isAdmin && editMode
+                    {gestiona && editMode
                       ? <input className="form-input text-sm flex-1" value={value} onChange={e => setForm(f => ({ ...f, [key]: e.target.value }))} />
                       : <span className="text-sm text-slate-700 dark:text-slate-300 min-w-0">{value || '—'}</span>
                     }
@@ -756,7 +757,7 @@ export default function EmpleadoDetailPage() {
             </div>
 
             {/* Password management (admin only) */}
-            {isAdmin && (
+            {gestiona && (
               <div className="card p-5">
                 <p className="section-title mb-4 flex items-center gap-2"><Lock className="w-4 h-4" /> Gestión de Contraseña</p>
                 {empUser ? (
@@ -779,14 +780,10 @@ export default function EmpleadoDetailPage() {
                                   ? 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-300'
                                   : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
                         }`}>
-                          {empUser.role === 'admin' ? '⭐ Administrador'
-                            : empUser.role === 'comunicaciones' ? '📢 Comunicaciones'
-                            : empUser.role === 'rrhh' ? '👥 Gestión de Personal'
-                            : empUser.role === 'novedades' ? '📋 Novedades Internas'
-                            : '👤 Empleado'}
+                          {ETIQUETA_ROL[empUser.role] ?? ETIQUETA_ROL.employee}
                         </span>
 
-                        {id !== user?.empleadoId && user?.role === 'admin' ? (
+                        {id !== user?.empleadoId && esAdmin(user?.role) ? (
                           roleStatus === 'loading' ? (
                             <span className="text-xs text-slate-400 flex items-center gap-1">
                               <Loader2 className="w-3 h-3 animate-spin" /> Guardando...
@@ -895,9 +892,9 @@ export default function EmpleadoDetailPage() {
         <div className="card p-5">
           <p className="section-title mb-4 flex items-center gap-2"><Building2 className="w-4 h-4" /> Datos Laborales</p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2">
-            <EditField label="Sector" value={form.sector} editMode={isAdmin && editMode}
+            <EditField label="Sector" value={form.sector} editMode={gestiona && editMode}
               editor={<select className="form-select text-sm" value={form.sector} onChange={e => setForm(f => ({ ...f, sector: e.target.value, cargo: '' }))}>{SECTORES.map(s => <option key={s}>{s}</option>)}</select>} />
-            <EditField label="Cargo principal" value={form.cargo} editMode={isAdmin && editMode}
+            <EditField label="Cargo principal" value={form.cargo} editMode={gestiona && editMode}
               editor={<select className="form-select text-sm" value={form.cargo} onChange={e => setForm(f => ({ ...f, cargo: e.target.value }))}>
                 <option value="">Seleccionar</option>
                 {(CARGOS_POR_SECTOR[form.sector] ?? []).map(c => <option key={c}>{c}</option>)}
@@ -906,7 +903,7 @@ export default function EmpleadoDetailPage() {
             {/* Puestos adicionales */}
             <div className="py-2.5 border-b border-slate-100 dark:border-slate-800">
               <span className="text-xs font-medium text-slate-500 dark:text-slate-400 block mb-2">Puestos adicionales</span>
-              {isAdmin && editMode ? (
+              {gestiona && editMode ? (
                 <div className="space-y-2">
                   {form.cargosExtra.map((c, i) => (
                     <div key={i} className="flex items-center gap-2">
@@ -946,16 +943,16 @@ export default function EmpleadoDetailPage() {
               )}
             </div>
 
-            <EditField label="Fecha de ingreso" value={formatFecha(emp.fechaIngreso)} editMode={isAdmin && editMode}
+            <EditField label="Fecha de ingreso" value={formatFecha(emp.fechaIngreso)} editMode={gestiona && editMode}
               editor={<input className="form-input text-sm" type="date" value={form.fechaIngreso} onChange={e => setForm(f => ({ ...f, fechaIngreso: e.target.value }))} />} />
             <EditField label="Antigüedad" value={antiguedad} editMode={false} editor={null} />
-            <EditField label="Jornada" value={form.jornada} editMode={isAdmin && editMode}
+            <EditField label="Jornada" value={form.jornada} editMode={gestiona && editMode}
               editor={<select className="form-select text-sm" value={form.jornada} onChange={e => setForm(f => ({ ...f, jornada: e.target.value as typeof form.jornada }))}>
                 <option>Full Time</option><option>Part Time</option><option>6 horas diarias</option>
               </select>} />
-            <EditField label="Supervisor" value={form.supervisor || '—'} editMode={isAdmin && editMode}
+            <EditField label="Supervisor" value={form.supervisor || '—'} editMode={gestiona && editMode}
               editor={<input className="form-input text-sm" value={form.supervisor} onChange={e => setForm(f => ({ ...f, supervisor: e.target.value }))} />} />
-            <EditField label="Estado" value={EMPLEADO_ESTADO_LABEL[form.estado as EmpleadoEstado] || form.estado} editMode={isAdmin && editMode}
+            <EditField label="Estado" value={EMPLEADO_ESTADO_LABEL[form.estado as EmpleadoEstado] || form.estado} editMode={gestiona && editMode}
               editor={<select className="form-select text-sm" value={form.estado} onChange={e => setForm(f => ({ ...f, estado: e.target.value as EmpleadoEstado }))}>
                 <option value="activo">Activo</option><option value="inactivo">Inactivo</option>
                 <option value="licencia">En Licencia</option>
@@ -969,7 +966,7 @@ export default function EmpleadoDetailPage() {
         <div className="card overflow-hidden">
           <div className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
             <p className="section-title">Recibos de Sueldo</p>
-            {isAdmin && (
+            {gestiona && (
               <Link href="/dashboard/recibos" className="btn-primary text-sm">
                 <FileText className="w-4 h-4" /> Subir recibo
               </Link>
@@ -1017,7 +1014,7 @@ export default function EmpleadoDetailPage() {
         <CredencialArt
           empleadoId={emp.id}
           credencial={emp}
-          puedeEditar={isAdmin}
+          puedeEditar={gestiona}
           onCambio={c => updateEmpleado(emp.id, c)}
         />
       )}
@@ -1061,7 +1058,7 @@ export default function EmpleadoDetailPage() {
       {tab === 5 && (
         <HistorialTab
           empleado={emp}
-          isAdmin={isAdmin}
+          isAdmin={gestiona}
           misSolicitudes={misSolicitudes}
           misRecibos={misRecibos}
           onGuardarDesvinculacion={cambios => actualizarDesvinculacion(emp.id, cambios)}

@@ -1,5 +1,6 @@
 'use client'
 
+import { esAdmin } from '@/lib/permisos'
 import React from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -40,7 +41,7 @@ export default function Sidebar({ collapsed, mobileOpen, onToggle }: SidebarProp
   const { user, empleado, logout } = useAuth()
   const { pendingRegistrations, solicitudes } = useData()
 
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = esAdmin(user?.role)
   const isRRHH = user?.role === 'rrhh'
   const isComunicaciones = user?.role === 'comunicaciones'
   const isNovedades = user?.role === 'novedades'
@@ -123,7 +124,7 @@ export default function Sidebar({ collapsed, mobileOpen, onToggle }: SidebarProp
     <>
       {/* Sidebar panel */}
       <aside className={cn(
-        'sidebar fixed top-0 left-0 h-screen z-30 flex flex-col bg-brand-700 dark:bg-brand-900',
+        'sidebar fixed top-0 left-0 h-screen h-[100dvh] z-30 flex flex-col bg-brand-700 dark:bg-brand-900',
         // Desktop: collapse by width
         collapsed && 'sidebar-collapsed',
         // Mobile: slide in/out via transform (default: off-screen)

@@ -1,5 +1,6 @@
 'use client'
 
+import { puedeGestionarPersonal } from '@/lib/permisos'
 import { useEscape } from '@/lib/useEscape'
 import { useDialogos } from '@/components/Dialogos'
 import { useState, useEffect } from 'react'
@@ -31,12 +32,12 @@ export default function RegistrosPendientesPage() {
   }
 
   useEffect(() => {
-    if (user && user.role !== 'admin' && user.role !== 'rrhh') router.replace('/dashboard')
+    if (user && !puedeGestionarPersonal(user.role)) router.replace('/dashboard')
   }, [user, router])
 
   useEscape(!!confirmAction, () => setConfirmAction(null))
 
-  if (user?.role !== 'admin' && user?.role !== 'rrhh') return null
+  if (!puedeGestionarPersonal(user?.role)) return null
 
   const handleConfirm = async () => {
     if (!confirmAction) return

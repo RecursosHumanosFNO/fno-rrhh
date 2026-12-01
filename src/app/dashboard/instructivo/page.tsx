@@ -1,5 +1,6 @@
 'use client'
 
+import { esAdmin, puedePublicar } from '@/lib/permisos'
 import { useState } from 'react'
 import { useAuth } from '@/contexts/AuthContext'
 import {
@@ -69,14 +70,13 @@ function GuiaEmpleados() {
         </p>
       </section>
 
-      <Section icon={KeyRound} number={1} title="Cambiar tu contraseña">
+      <Section icon={KeyRound} number={1} title="Cómo ingresar al portal">
         <ol className="list-decimal pl-6 space-y-1.5">
-          <li>Entrá a <strong>Mi Perfil</strong> desde el menú lateral.</li>
-          <li>Bajá hasta la sección <strong>"Cambiar Contraseña"</strong> y hacé clic en <strong>"Cambiar"</strong>.</li>
-          <li>Escribí la nueva contraseña dos veces y guardá.</li>
-          <li>El sistema cerrará la sesión automáticamente — ingresá con la nueva contraseña.</li>
+          <li>Entrá a <strong>portalfno.com</strong> y tocá <strong>"Continuar con Google"</strong>.</li>
+          <li>Elegí la cuenta de Google del correo que le diste a RRHH.</li>
+          <li>La primera vez te vamos a pedir tus datos; RRHH los revisa y te da el acceso.</li>
         </ol>
-        <Note type="info">Si olvidaste tu contraseña, cerrá sesión y usá <strong>"¿Olvidaste tu contraseña?"</strong> en la pantalla de ingreso — te llegará un email con un enlace para crear una nueva.</Note>
+        <Note type="info">El portal no usa contraseña propia: entrás con tu cuenta de Google. Si no podés entrar, o cambiaste de correo, escribile a RRHH.</Note>
       </Section>
 
       <Section icon={FileText} number={2} title="Mis Recibos de Sueldo">
@@ -327,12 +327,14 @@ function GuiaAdmin() {
       </Section>
 
       <Section icon={Shield} number={3} title="Gestión de roles y permisos" color="orange">
-        <p>Existen tres roles en el portal:</p>
+        <p>Existen cinco roles en el portal:</p>
         <div className="space-y-2 mt-1">
           {[
             ['👤 Empleado', 'Acceso básico: ver sus propios recibos, solicitudes, calendario y comunicaciones.'],
             ['📣 Comunicaciones', 'Todo lo del empleado + publicar/editar novedades y gestionar eventos.'],
-            ['🔐 Administrador', 'Acceso completo: empleados, recibos, solicitudes, estadísticas, roles y todo lo de comunicaciones.'],
+            ['📋 Novedades Internas', 'Todo lo del empleado + ver y cargar la bitácora interna (Novedades Internas). No ve legajos, recibos ni solicitudes de otros.'],
+            ['👥 Gestión de Personal', 'Empleados, solicitudes, accesos pendientes, Novedades Internas y estadísticas. No ve recibos de sueldo ni puede dar los roles de administrador o Gestión de Personal.'],
+            ['🔐 Administrador', 'Acceso completo: todo lo anterior, más recibos de sueldo, roles y cambios de email.'],
           ].map(([rol, desc]) => (
             <div key={rol} className="bg-slate-50 dark:bg-slate-800/50 rounded-lg px-4 py-2.5 text-sm">
               <span className="font-semibold">{rol}:</span> <span className="text-slate-500 dark:text-slate-400">{desc}</span>
@@ -433,7 +435,7 @@ function GuiaAdmin() {
         <ul className="list-disc pl-6 space-y-2">
           <li>Nunca compartas con empleados información de otros: salarios, recibos, estado contractual, datos personales.</li>
           <li>Si necesitás revocar el acceso de alguien urgente, cambiá su rol a <strong>"Empleado"</strong> o desvinculalo desde el portal.</li>
-          <li>Las contraseñas son hasheadas en Supabase — nunca se almacenan en texto plano.</li>
+          <li>El ingreso es con la cuenta de Google de cada persona: el portal no guarda contraseñas.</li>
           <li>Ante cualquier sospecha de acceso no autorizado, comunicate con el responsable técnico del portal.</li>
         </ul>
       </Section>
@@ -475,8 +477,8 @@ function GuiaAdmin() {
 /* ─────────────────────────────────────────────────────── */
 export default function InstructivoPage() {
   const { user } = useAuth()
-  const isAdmin = user?.role === 'admin'
-  const isComms = user?.role === 'comunicaciones' || user?.role === 'admin'
+  const isAdmin = esAdmin(user?.role)
+  const isComms = puedePublicar(user?.role)
 
   const [activeTab, setActiveTab] = useState<GuideTab>('empleados')
 

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { serviceClient, getRequester, esGestionPersonal } from '@/lib/serverAuth'
+import { urlInterna } from '@/lib/urlInterna'
 
 export const runtime = 'nodejs'
 
@@ -64,18 +65,3 @@ export async function POST(req: NextRequest) {
   }
 }
 
-// Sólo links a pantallas del propio portal.
-//
-// El link se guardaba tal cual venía. Como cualquier empleado puede dejarle una
-// notificación a RRHH (paraRRHH, arriba), alcanzaba con mandar una que dijera
-// "Nueva solicitud…" apuntando a una página falsa de login: RRHH la tocaba en
-// la campanita y salía del portal sin darse cuenta. Todos los avisos legítimos
-// llevan a /dashboard/…; cualquier otra cosa se guarda sin link.
-function urlInterna(url: unknown): string | null {
-  if (typeof url !== 'string') return null
-  const limpia = url.trim()
-  if (!limpia.startsWith('/dashboard')) return null
-  // "//otro-sitio" o "/\otro-sitio" el navegador los toma como otro dominio.
-  if (limpia.startsWith('//') || limpia.includes('\\')) return null
-  return limpia.slice(0, 300)
-}

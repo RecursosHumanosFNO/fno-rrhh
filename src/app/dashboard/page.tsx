@@ -1,5 +1,6 @@
 'use client'
 
+import { esAdmin } from '@/lib/permisos'
 import { useDialogos } from '@/components/Dialogos'
 import { useAuth } from '@/contexts/AuthContext'
 import { useData } from '@/contexts/DataContext'
@@ -33,7 +34,7 @@ interface LoginRecord {
 
 export default function DashboardPage() {
   const { user } = useAuth()
-  const isAdmin = user?.role === 'admin'
+  const isAdmin = esAdmin(user?.role)
 
   const hoy = new Date()
   const horaActual = hoy.getHours()
