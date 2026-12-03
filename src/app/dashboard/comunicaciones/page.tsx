@@ -102,6 +102,7 @@ export default function ComunicacionesPage() {
 
   const [newForm, setNewForm] = useState(FORM_INICIAL)
   const [uploadingImg, setUploadingImg] = useState(false)
+  const [publicando, setPublicando] = useState(false)
   const [uploadingFile, setUploadingFile] = useState(false)
   const [lightbox, setLightbox] = useState<string | null>(null)
   const imgRef = useRef<HTMLInputElement>(null)
@@ -222,55 +223,58 @@ export default function ComunicacionesPage() {
     return newForm.categoriaRaw as NovedadCategoria
   }
 
-  function handlePublicar() {
+  async function handlePublicar() {
+    if (publicando) return // ya se está guardando (anti doble-click)
     if (!newForm.titulo.trim() || !newForm.contenido.trim()) return
     if (newForm.categoriaRaw === '__custom__' && !newForm.categoriaCustom.trim()) return
     const categoriaFinal = resolveCategoria()
-    if (editId) {
-      updateNovedad(editId, {
-        titulo: newForm.titulo,
-        contenido: newForm.contenido,
-        categoria: categoriaFinal,
-        importante: newForm.importante,
-        fijado: newForm.fijado,
-        imagen: newForm.imagen || undefined,
-        adjuntoUrl: newForm.adjuntoUrl || undefined,
-        adjuntoNombre: newForm.adjuntoNombre || undefined,
-        linkUrl: newForm.linkUrl || undefined,
-        destinatarios: newForm.destinatarios,
-        publicarEn: publicarEnISO(newForm.publicarEn),
-      }, newForm.notifyChannels)
-      setEditId(null)
-    } else {
-      addNovedad({
-        titulo: newForm.titulo,
-        contenido: newForm.contenido,
-        categoria: categoriaFinal,
-        fechaPublicacion: hoyAR(),
-        autor: 'RRHH',
-        importante: newForm.importante,
-        fijado: newForm.fijado,
-        imagen: newForm.imagen || undefined,
-        adjuntoUrl: newForm.adjuntoUrl || undefined,
-        adjuntoNombre: newForm.adjuntoNombre || undefined,
-        linkUrl: newForm.linkUrl || undefined,
-        destinatarios: newForm.destinatarios,
-        publicarEn: publicarEnISO(newForm.publicarEn),
-      }, newForm.notifyChannels)
-      if (newForm.addToCalendario && newForm.calendarioFecha) {
-        addEvento({
-          titulo: newForm.titulo,
-          fecha: newForm.calendarioFecha,
-          tipo: newForm.calendarioTipo,
-          descripcion: newForm.contenido,
-          importante: newForm.importante,
-          fijado: newForm.fijado,
-          // El evento se programa junto con la novedad: si la novedad sale el
-          // martes a las 8, el evento no puede aparecer en el calendario hoy.
-          publicarEn: publicarEnISO(newForm.publicarEn),
-        }, newForm.notifyChannels)
-      }
+    const publicarEn = publicarEnISO(newForm.publicarEn)
+    // Programada para una hora que ya pasó: publicarEnISO la descarta y la
+    // novedad salía publicada en el acto, sin que nadie lo pidiera.
+    if (newForm.publicarEn && !publicarEn) {
+      avisar('La fecha y hora de publicación ya pasaron. Elegí una futura, o marcá "Ahora, al guardar".', 'error')
+      return
     }
+    const datos = {
+      titulo: newForm.titulo,
+      contenido: newForm.contenido,
+      categoria: categoriaFinal,
+      importante: newForm.importante,
+      fijado: newForm.fijado,
+      imagen: newForm.imagen || undefined,
+      adjuntoUrl: newForm.adjuntoUrl || undefined,
+      adjuntoNombre: newForm.adjuntoNombre || undefined,
+      linkUrl: newForm.linkUrl || undefined,
+      destinatarios: newForm.destinatarios,
+      publicarEn,
+    }
+    setPublicando(true)
+    // Se espera al servidor. Si no se guardó, el formulario queda abierto con
+    // lo escrito y el motivo, y no sale ningún aviso.
+    const error = editId
+      ? await updateNovedad(editId, datos, newForm.notifyChannels)
+      : await addNovedad({ ...datos, fechaPublicacion: hoyAR(), autor: 'RRHH' }, newForm.notifyChannels)
+    if (error) {
+      setPublicando(false)
+      avisar(error, 'error')
+      return
+    }
+    if (!editId && newForm.addToCalendario && newForm.calendarioFecha) {
+      const errorEvento = await addEvento({
+        titulo: newForm.titulo,
+        fecha: newForm.calendarioFecha,
+        tipo: newForm.calendarioTipo,
+        descripcion: newForm.contenido,
+        importante: newForm.importante,
+        fijado: newForm.fijado,
+        // El evento se programa junto con la novedad: si la novedad sale el
+        // martes a las 8, el evento no puede aparecer en el calendario hoy.
+        publicarEn,
+      }, newForm.notifyChannels)
+      if (errorEvento) avisar(`La novedad se publicó, pero no el evento del calendario: ${errorEvento}`, 'error')
+    }
+    setPublicando(false)
+    setEditId(null)
     setShowNueva(false)
     setNewForm(FORM_INICIAL)
   }
@@ -550,7 +554,11 @@ export default function ComunicacionesPage() {
                   {publica && (
                     <>
                       <button
-                        onClick={ev => { ev.stopPropagation(); updateNovedad(n.id, { fijado: !n.fijado }) }}
+                        onClick={async ev => {
+                          ev.stopPropagation()
+                          const error = await updateNovedad(n.id, { fijado: !n.fijado })
+                          if (error) avisar(error, 'error')
+                        }}
                         className={`p-1.5 rounded-lg transition-colors ${
                           n.fijado
                             ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20'
@@ -883,10 +891,10 @@ export default function ComunicacionesPage() {
               <div className="flex gap-2 justify-end">
                 <button onClick={handleCerrarModal} className="btn-secondary">Cancelar</button>
                 <button onClick={handlePublicar}
-                  disabled={!newForm.titulo.trim() || !newForm.contenido.trim() || (newForm.addToCalendario && !newForm.calendarioFecha)}
+                  disabled={publicando || !newForm.titulo.trim() || !newForm.contenido.trim() || (newForm.addToCalendario && !newForm.calendarioFecha)}
                   className="btn-primary disabled:opacity-50">
                   <Save className="w-4 h-4" />
-                  {editId ? 'Guardar cambios' : 'Publicar'}
+                  {publicando ? 'Guardando...' : editId ? 'Guardar cambios' : 'Publicar'}
                 </button>
               </div>
             </div>
