@@ -41,14 +41,9 @@ export function useSolicitudesCrud({ solicitudes, setSolicitudes, empleadosRef, 
     const tipoLabel = label(s.tipo)
 
     if (!supabase) return 'No hay conexión con el servidor.'
-    let { error } = await supabase.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva))
+    const { error } = await supabase.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva))
     if (error) {
-      console.warn('[supabase] insert fno_solicitudes (full):', error.message, error.code)
-      // Reintento sin las columnas de horario, por si falta la migración.
-      ;({ error } = await supabase.from('fno_solicitudes').insert(mapSolicitudToSupabase(nueva, true)))
-    }
-    if (error) {
-      console.error('[supabase] insert fno_solicitudes (base):', error.message, error.code)
+      console.error('[supabase] insert fno_solicitudes:', error.message, error.code)
       return 'No se pudo enviar la solicitud. Intentá de nuevo en un momento.'
     }
 

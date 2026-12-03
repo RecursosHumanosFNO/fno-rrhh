@@ -16,20 +16,22 @@ type Aviso = ReturnType<typeof import('./useAviso').useAviso>
 // duplicarlos al sincronizar.
 export const EVENTOS_FIJOS_IDS = new Set(initial.eventos.map(e => e.id))
 
-function persistir(ev: Evento, modo: 'insert' | 'upsert') {
-  if (!supabase) return
-  const sb = supabase
-  const ejecutar = (baseOnly: boolean) => modo === 'insert'
-    ? sb.from('fno_eventos').insert(mapEventoToSupabase(ev, baseOnly))
-    : sb.from('fno_eventos').upsert(mapEventoToSupabase(ev, baseOnly))
-
-  ejecutar(false).then(({ error }) => {
-    if (!error) return
-    console.warn(`[supabase] ${modo} fno_eventos (full):`, error.message, error.code)
-    ejecutar(true).then(({ error: e2 }) => {
-      if (e2) console.error(`[supabase] ${modo} fno_eventos (base):`, e2.message, e2.code)
-    })
-  })
+// Guarda el evento y devuelve null si salió bien, o el motivo.
+//
+// Antes, si el guardado completo fallaba, reintentaba en silencio con una
+// versión recortada que dejaba afuera la fecha de publicación programada, los
+// destinatarios, la hora y la repetición: un evento programado salía publicado
+// al instante y sin avisar a nadie, y uno privado quedaba a la vista de todos.
+// Fue exactamente lo que se vio: "lo programo y a los segundos se publica".
+async function persistir(ev: Evento, modo: 'insert' | 'upsert'): Promise<string | null> {
+  if (!supabase) return 'No hay conexión con el servidor.'
+  const fila = mapEventoToSupabase(ev)
+  const { error } = modo === 'insert'
+    ? await supabase.from('fno_eventos').insert(fila)
+    : await supabase.from('fno_eventos').upsert(fila)
+  if (!error) return null
+  console.error(`[supabase] ${modo} fno_eventos:`, error.message, error.code)
+  return `No se pudo guardar el evento (${error.message}).`
 }
 
 const porFecha = (a: Evento, b: Evento) => a.fecha.localeCompare(b.fecha)
@@ -72,7 +74,9 @@ export function useEventosCrud({ setEventos, eventosRef, aviso }: {
     })
   }, [aviso])
 
-  const addEvento = useCallback((e: Omit<Evento, 'id'>, canales: Canal[] = []) => {
+  // Devuelven null si se guardó, o el motivo. El aviso sale recién después de
+  // guardar: si no, se avisaba de algo que después no existía.
+  const addEvento = useCallback(async (e: Omit<Evento, 'id'>, canales: Canal[] = []): Promise<string | null> => {
     // Igual que en novedades: si está programado, el aviso lo manda el cron.
     const programado = estaProgramada(e)
     const nuevo: Evento = {
@@ -81,28 +85,34 @@ export function useEventosCrud({ setEventos, eventosRef, aviso }: {
       avisoCanales: programado ? canales : undefined,
     }
     setEventos(prev => [...prev, nuevo].sort(porFecha))
+    const error = await persistir(nuevo, 'insert')
+    if (error) {
+      setEventos(prev => prev.filter(x => x.id !== nuevo.id))
+      return error
+    }
     if (!programado) avisar(nuevo, canales)
-    persistir(nuevo, 'insert')
+    return null
   }, [setEventos, avisar])
 
-  const updateEvento = useCallback((id: string, data: Partial<Omit<Evento, 'id'>>, canales: Canal[] = []) => {
+  const updateEvento = useCallback(async (id: string, data: Partial<Omit<Evento, 'id'>>, canales: Canal[] = []): Promise<string | null> => {
     const existente = eventosRef.current.find(e => e.id === id)
-    setEventos(prev => prev.map(e => e.id === id ? { ...e, ...data } : e).sort(porFecha))
-    if (!existente) return
+    if (!existente) return 'No se encontró el evento. Recargá la página.'
     // Los fijos viven en mockData, no en la base: editarlos no se puede
-    // persistir y el siguiente sync los devuelve como estaban. Antes se cortaba
-    // recién al momento de guardar —después de tocar el estado y de mandar el
-    // aviso de "evento actualizado"—, así que se avisaba de un cambio que a los
-    // diez minutos se deshacía solo. Ahora se corta antes de todo.
+    // persistir y el siguiente sync los devuelve como estaban.
     if (EVENTOS_FIJOS_IDS.has(id)) {
-      alert('Los feriados y actos institucionales están fijados en el sistema y no se pueden editar.')
-      return
+      return 'Los feriados y actos institucionales están fijados en el sistema y no se pueden editar.'
     }
+    setEventos(prev => prev.map(e => e.id === id ? { ...e, ...data } : e).sort(porFecha))
     const full: Evento = { ...existente, ...data }
     const programado = estaProgramada(full)
     if (programado) full.avisoCanales = canales
+    const error = await persistir(full, 'upsert')
+    if (error) {
+      setEventos(prev => prev.map(e => e.id === id ? existente : e).sort(porFecha))
+      return error
+    }
     if (!programado) avisar(full, canales, true)
-    persistir(full, 'upsert')
+    return null
   }, [setEventos, eventosRef, avisar])
 
   const deleteEvento = useCallback((id: string) => {

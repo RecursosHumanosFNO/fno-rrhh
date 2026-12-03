@@ -3,7 +3,7 @@ import {
   mapSupabaseToEmpleado, mapEmpleadoToSupabase,
   mapSupabaseToSolicitud, mapSupabaseToNotif,
   mapSupabaseToUser, mapSupabaseToPending, mapSupabaseToFirma,
-  mapSolicitudToSupabase,
+  mapSolicitudToSupabase, mapEventoToSupabase, mapNovedadToSupabase,
 } from './mappers'
 import type { Empleado, AppNotification, Solicitud } from '@/types'
 
@@ -143,14 +143,52 @@ describe('horario de las solicitudes', () => {
     expect(row.horario_hasta).toBeNull()
   })
 
-  it('deja undefined si la columna todavia no existe', () => {
-    const s = mapSupabaseToSolicitud({ ...mapSolicitudToSupabase(base, true) })
-    expect(s.horarioDesde).toBeUndefined()
+  it('deja undefined si la fila no trae horario', () => {
+    const row = mapSolicitudToSupabase(base) as Record<string, unknown>
+    delete row.horario_desde
+    delete row.horario_hasta
+    expect(mapSupabaseToSolicitud(row).horarioDesde).toBeUndefined()
   })
 
-  it('en modo base las omite, que es el reintento si falta la migracion', () => {
-    const row = mapSolicitudToSupabase({ ...base, horarioDesde: '14:00' }, true)
-    expect('horario_desde' in row).toBe(false)
+  it('siempre manda el horario (no hay versión recortada que lo pierda)', () => {
+    const row = mapSolicitudToSupabase({ ...base, horarioDesde: '14:00' }) as Record<string, unknown>
+    expect(row.horario_desde).toBe('14:00')
     expect(row.descripcion).toBe('Turno medico')
+  })
+})
+
+// Antes existía una versión "recortada" de estos mappers, que se usaba como
+// reintento si el guardado fallaba. Dejaba afuera la programación y los
+// destinatarios: un evento o una novedad programada salía publicada al
+// instante, y uno privado quedaba a la vista de todos. Estos tests impiden que
+// vuelva a aparecer algo así.
+describe('eventos y novedades: la programación y los destinatarios siempre viajan', () => {
+  const futuro = '2099-01-01T11:00:00.000Z'
+
+  it('evento programado y privado', () => {
+    const row = mapEventoToSupabase({
+      id: 'e1', titulo: 'Acto', fecha: '2099-01-02', tipo: 'acto',
+      destinatarios: ['emp1'], publicarEn: futuro, avisoCanales: ['app'],
+    }) as Record<string, unknown>
+    expect(row.publicar_en).toBe(futuro)
+    expect(row.aviso_canales).toEqual(['app'])
+    expect(row.destinatarios).toEqual(['emp1'])
+  })
+
+  it('novedad programada y privada', () => {
+    const row = mapNovedadToSupabase({
+      id: 'n1', titulo: 'Aviso', contenido: 'Texto', categoria: 'comunicado',
+      fechaPublicacion: '2099-01-01', autor: 'RRHH', importante: false,
+      destinatarios: ['emp1'], publicarEn: futuro, avisoCanales: ['email'],
+    }) as Record<string, unknown>
+    expect(row.publicar_en).toBe(futuro)
+    expect(row.aviso_canales).toEqual(['email'])
+    expect(row.destinatarios).toEqual(['emp1'])
+  })
+
+  it('sin programar: publicar_en y aviso_canales van en null', () => {
+    const row = mapEventoToSupabase({ id: 'e2', titulo: 'X', fecha: '2099-01-02', tipo: 'acto' }) as Record<string, unknown>
+    expect(row.publicar_en).toBeNull()
+    expect(row.aviso_canales).toBeNull()
   })
 })

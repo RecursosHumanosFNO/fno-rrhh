@@ -121,6 +121,7 @@ export default function EventosPage() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null)
   const [lightbox, setLightbox] = useState<string | null>(null)
   const [uploadingImg, setUploadingImg] = useState(false)
+  const [guardando, setGuardando] = useState(false)
   const [uploadingFile, setUploadingFile] = useState(false)
   const imgRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -320,17 +321,31 @@ export default function EventosPage() {
     }))
   }
 
-  function handleSave() {
+  async function handleSave() {
+    if (guardando) return // ya se está guardando (anti doble-click)
     if (!form.titulo.trim() || !form.fecha) return
     const { notifyChannels, addToComunicaciones, publicarEnLocal, ...resto } = form
-    const eventoData = { ...resto, publicarEn: publicarEnISO(publicarEnLocal) }
-    if (modal?.mode === 'edit' && modal.evento) {
-      updateEvento(modal.evento.id, eventoData, notifyChannels)
-    } else {
-      addEvento(eventoData, notifyChannels)
+    const publicarEn = publicarEnISO(publicarEnLocal)
+    // Programado para una hora que ya pasó: publicarEnISO lo descarta y el
+    // evento salía publicado en el acto, sin que nadie lo pidiera. Se frena acá.
+    if (publicarEnLocal && !publicarEn) {
+      avisar('La fecha y hora de publicación ya pasaron. Elegí una futura, o marcá "Ahora, al guardar".', 'error')
+      return
+    }
+    const eventoData = { ...resto, publicarEn }
+    setGuardando(true)
+    // Se espera al servidor. Si no se guardó, la ventana queda abierta con lo
+    // cargado y el motivo, y no sale ningún aviso.
+    const error = modal?.mode === 'edit' && modal.evento
+      ? await updateEvento(modal.evento.id, eventoData, notifyChannels)
+      : await addEvento(eventoData, notifyChannels)
+    if (error) {
+      setGuardando(false)
+      avisar(error, 'error')
+      return
     }
     if (addToComunicaciones) {
-      addNovedad({
+      const errorNovedad = await addNovedad({
         titulo: form.titulo,
         contenido: form.descripcion ?? '',
         categoria: 'evento' as NovedadCategoria,
@@ -345,9 +360,11 @@ export default function EventosPage() {
         adjuntoUrl: form.adjuntoUrl,
         adjuntoNombre: form.adjuntoNombre,
         destinatarios: form.destinatarios ?? [],
-        publicarEn: publicarEnISO(publicarEnLocal),
+        publicarEn,
       }, notifyChannels)
+      if (errorNovedad) avisar(`El evento se guardó, pero no la copia en Comunicaciones: ${errorNovedad}`, 'error')
     }
+    setGuardando(false)
     setModal(null)
   }
 
@@ -1170,9 +1187,9 @@ export default function EventosPage() {
 
               <div className="flex gap-2 justify-end pt-1">
                 <button onClick={() => setModal(null)} className="btn-secondary">Cancelar</button>
-                <button onClick={handleSave} disabled={!form.titulo.trim() || !form.fecha} className="btn-primary disabled:opacity-50">
+                <button onClick={handleSave} disabled={guardando || !form.titulo.trim() || !form.fecha} className="btn-primary disabled:opacity-50">
                   <Save className="w-4 h-4" />
-                  {modal.mode === 'edit' ? 'Guardar cambios' : 'Crear evento'}
+                  {guardando ? 'Guardando...' : modal.mode === 'edit' ? 'Guardar cambios' : 'Crear evento'}
                 </button>
               </div>
             </div>

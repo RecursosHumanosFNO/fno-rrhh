@@ -110,7 +110,7 @@ export function mapSupabaseToSolicitud(row: Record<string, unknown>): Solicitud 
     conversacion: (row.conversacion as MensajeSolicitud[]) ?? undefined,
   }
 }
-export function mapSolicitudToSupabase(s: Solicitud, baseOnly = false) {
+export function mapSolicitudToSupabase(s: Solicitud) {
   const base = {
     id: s.id, empleado_id: s.empleadoId, tipo: s.tipo,
     // Fechas opcionales: null (no ''), porque una columna date rechaza el string vacío
@@ -120,14 +120,13 @@ export function mapSolicitudToSupabase(s: Solicitud, baseOnly = false) {
     fecha_creacion: s.fechaCreacion, fecha_resolucion: s.fechaResolucion || null,
     comentario_admin: s.comentarioAdmin ?? '', adjunto: s.adjunto ?? '',
   }
-  if (baseOnly) return base
   // Faltaban en ambas direcciones: el formulario los pedía, el mail y el PDF los
   // mostraban, pero nunca llegaban a la base. Un "permiso de 14 a 16" se veía
   // bien hasta el siguiente sync y ahí perdía el horario para siempre.
   //
-  // baseOnly es el reintento por si la migración todavía no se corrió — mismo
-  // patrón que novedades y notifs. Sin eso, desplegar antes de la migración
-  // haría fallar todos los inserts de solicitudes.
+  // Ya no hay versión recortada ("por si la migración no se corrió"): ese
+  // reintento guardaba en silencio sin el horario. En eventos y novedades el
+  // mismo patrón publicaba lo programado al instante.
   return {
     ...base,
     horario_desde: s.horarioDesde || null,
@@ -175,7 +174,7 @@ export function mapSupabaseToNovedad(row: Record<string, unknown>): Novedad {
     avisoCanales: (row.aviso_canales as Canal[]) ?? undefined,
   }
 }
-export function mapNovedadToSupabase(n: Novedad, baseOnly = false) {
+export function mapNovedadToSupabase(n: Novedad) {
   const base = {
     id: n.id, titulo: n.titulo, contenido: n.contenido,
     categoria: n.categoria, fecha_publicacion: n.fechaPublicacion,
@@ -184,7 +183,6 @@ export function mapNovedadToSupabase(n: Novedad, baseOnly = false) {
     adjunto_url: n.adjuntoUrl ?? null, adjunto_nombre: n.adjuntoNombre ?? null,
     link_url: n.linkUrl ?? null,
   }
-  if (baseOnly) return base
   return {
     ...base,
     destinatarios: n.destinatarios ?? [],
@@ -251,14 +249,15 @@ export function mapSupabaseToEvento(row: Record<string, unknown>): Evento {
     repeticionDias: Array.isArray(row.repeticion_dias) ? (row.repeticion_dias as number[]) : undefined,
   }
 }
-export function mapEventoToSupabase(e: Evento, baseOnly = false) {
+export function mapEventoToSupabase(e: Evento) {
   const base = {
     id: e.id, titulo: e.titulo, fecha: e.fecha, tipo: e.tipo,
     descripcion: e.descripcion ?? '', empleado_id: e.empleadoId ?? null,
     imagen: e.imagen ?? null,
     adjunto_url: e.adjuntoUrl ?? null, adjunto_nombre: e.adjuntoNombre ?? null,
   }
-  if (baseOnly) return base
+  // Sin versión recortada: el reintento "sin las columnas nuevas" dejaba afuera
+  // la programación y los destinatarios (ver persistir en useEventosCrud).
   return {
     ...base,
     importante: e.importante ?? false,

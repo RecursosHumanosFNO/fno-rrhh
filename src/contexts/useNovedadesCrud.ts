@@ -10,22 +10,24 @@ import { estaProgramada } from './programado'
 
 type Aviso = ReturnType<typeof import('./useAviso').useAviso>
 
-// El insert/upsert reintenta sin las columnas nuevas: si la migración de
-// destinatarios todavía no se corrió, la novedad se guarda igual.
-function persistir(nov: Novedad, modo: 'insert' | 'upsert') {
-  if (!supabase) return
-  const sb = supabase
-  const ejecutar = (baseOnly: boolean) => modo === 'insert'
-    ? sb.from('fno_novedades').insert(mapNovedadToSupabase(nov, baseOnly))
-    : sb.from('fno_novedades').upsert(mapNovedadToSupabase(nov, baseOnly))
-
-  ejecutar(false).then(({ error }) => {
-    if (!error) return
-    console.warn(`[supabase] ${modo} fno_novedades (full):`, error.message, error.code)
-    ejecutar(true).then(({ error: e2 }) => {
-      if (e2) console.error(`[supabase] ${modo} fno_novedades (base):`, e2.message, e2.code)
-    })
-  })
+// Guarda la novedad y devuelve null si salió bien, o el motivo.
+//
+// Antes, si el guardado completo fallaba, reintentaba en silencio con una
+// versión recortada (la de "por si la migración no se corrió") que dejaba
+// afuera, entre otras cosas, la fecha de publicación programada y los
+// destinatarios. Resultado: una novedad programada salía publicada al instante
+// —y sin avisar a nadie, porque estaba programada—, y una dirigida a pocas
+// personas quedaba visible para todos. Las migraciones están corridas hace
+// rato; si algo falla hay que verlo, no esconderlo.
+async function persistir(nov: Novedad, modo: 'insert' | 'upsert'): Promise<string | null> {
+  if (!supabase) return 'No hay conexión con el servidor.'
+  const fila = mapNovedadToSupabase(nov)
+  const { error } = modo === 'insert'
+    ? await supabase.from('fno_novedades').insert(fila)
+    : await supabase.from('fno_novedades').upsert(fila)
+  if (!error) return null
+  console.error(`[supabase] ${modo} fno_novedades:`, error.message, error.code)
+  return `No se pudo guardar la novedad (${error.message}).`
 }
 
 export function useNovedadesCrud({ setNovedades, novedadesRef, aviso }: {
@@ -55,7 +57,9 @@ export function useNovedadesCrud({ setNovedades, novedadesRef, aviso }: {
     })
   }, [aviso])
 
-  const addNovedad = useCallback((n: Omit<Novedad, 'id'>, canales: Canal[] = []) => {
+  // Devuelven null si se guardó, o el motivo. El aviso sale recién después de
+  // guardar: si no, se avisaba de algo que después no existía.
+  const addNovedad = useCallback(async (n: Omit<Novedad, 'id'>, canales: Canal[] = []): Promise<string | null> => {
     // Programada: los canales se guardan en la fila y el aviso lo manda el cron
     // cuando llegue la hora. Avisar ahora sería contar lo que todavía no se ve.
     const programada = estaProgramada(n)
@@ -65,21 +69,29 @@ export function useNovedadesCrud({ setNovedades, novedadesRef, aviso }: {
       avisoCanales: programada ? canales : undefined,
     }
     setNovedades(prev => [nueva, ...prev])
+    const error = await persistir(nueva, 'insert')
+    if (error) {
+      setNovedades(prev => prev.filter(x => x.id !== nueva.id))
+      return error
+    }
     if (!programada) avisar(nueva, canales)
-    persistir(nueva, 'insert')
+    return null
   }, [setNovedades, avisar])
 
-  // El aviso y el guardado quedan afuera del updater: antes vivían adentro de
-  // setNovedades, que React puede invocar más de una vez.
-  const updateNovedad = useCallback((id: string, data: Partial<Omit<Novedad, 'id'>>, canales: Canal[] = []) => {
+  const updateNovedad = useCallback(async (id: string, data: Partial<Omit<Novedad, 'id'>>, canales: Canal[] = []): Promise<string | null> => {
     const existente = novedadesRef.current.find(n => n.id === id)
+    if (!existente) return 'No se encontró la novedad. Recargá la página.'
     setNovedades(prev => prev.map(n => n.id === id ? { ...n, ...data } : n))
-    if (!existente) return
     const full: Novedad = { ...existente, ...data }
     const programada = estaProgramada(full)
     if (programada) full.avisoCanales = canales
+    const error = await persistir(full, 'upsert')
+    if (error) {
+      setNovedades(prev => prev.map(n => n.id === id ? existente : n))
+      return error
+    }
     if (!programada) avisar(full, canales, true)
-    persistir(full, 'upsert')
+    return null
   }, [setNovedades, novedadesRef, avisar])
 
   const deleteNovedad = useCallback((id: string) => {

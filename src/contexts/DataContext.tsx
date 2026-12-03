@@ -51,12 +51,12 @@ interface DataContextType {
   // Mensaje en una solicitud abierta. Con `cerrarComo` (sólo RRHH) además la resuelve.
   responderSolicitud: (id: string, texto: string, cerrarComo?: 'aprobado' | 'rechazado') => Promise<boolean>
   // Novedades
-  addNovedad: (n: Omit<Novedad, 'id'>, notifyChannels?: ('app' | 'email')[]) => void
-  updateNovedad: (id: string, data: Partial<Omit<Novedad, 'id'>>, notifyChannels?: ('app' | 'email')[]) => void
+  addNovedad: (n: Omit<Novedad, 'id'>, notifyChannels?: ('app' | 'email')[]) => Promise<string | null>
+  updateNovedad: (id: string, data: Partial<Omit<Novedad, 'id'>>, notifyChannels?: ('app' | 'email')[]) => Promise<string | null>
   deleteNovedad: (id: string) => void
   // Eventos
-  addEvento: (e: Omit<Evento, 'id'>, notifyChannels?: ('app' | 'email')[]) => void
-  updateEvento: (id: string, data: Partial<Omit<Evento, 'id'>>, notifyChannels?: ('app' | 'email')[]) => void
+  addEvento: (e: Omit<Evento, 'id'>, notifyChannels?: ('app' | 'email')[]) => Promise<string | null>
+  updateEvento: (id: string, data: Partial<Omit<Evento, 'id'>>, notifyChannels?: ('app' | 'email')[]) => Promise<string | null>
   deleteEvento: (id: string) => void
   // Recibos
   addRecibo: (r: Omit<Recibo, 'id'>) => Promise<boolean>
